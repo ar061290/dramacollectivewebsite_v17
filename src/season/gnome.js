@@ -11,7 +11,7 @@
 // Where he is: at the foot of the screen while the grid is in view; sitting in the snow on top of the
 // film (the "Collective at work" strip) while that is held on the screen, throwing down into its
 // pictures; out of sight elsewhere. With reduced motion the snowball arrives without flying.
-import { PHOTOS } from './photos.js';
+import { PHOTOS, photoName } from './photos.js';
 
 const KEY = 'dc-xmas-splats';
 const MAX = 14; // splats kept on one picture (the oldest goes)
@@ -31,7 +31,7 @@ const REEL = {
   '08-room.webp': [[150, 380, 115, 210], [355, 410, 115, 185], [655, 450, 145, 200], [445, 235, 60, 80], [585, 290, 65, 105], [75, 180, 80, 185]],
 };
 
-const fileOf = (img) => (img.getAttribute('src') || '').split('/').pop().split('?')[0];
+const fileOf = (img) => photoName(img.getAttribute('src'));
 
 /** A picture's people: ellipses in its natural pixels (a headshot's from its hat: the face below the brim, the shoulders and chest; not
  * the hat, which stands over the photo, src/season/photos.js, so a splat under it would not show). */
@@ -436,16 +436,18 @@ export function setupSplats(store = load()) {
   const frozen = new Map(); // file and its splats -> the picture's address
   const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.decoding = 'async'; i.onload = () => res(i); i.onerror = rej; i.src = src; });
   const bakedOf = (src) => {
-    const file = src.split('/').pop().split('?')[0];
-    return /\/assets\/team\//.test(src) && PHOTOS[file]?.length && PHOTOS[file].every((it) => it.kind === 'hat') ? new URL(`xmas/team/${file}`, document.baseURI).href : null;
+    // (a headshot whose overlays are all hats: those are the ones baked; one that is not there, the
+    // picture as it is, frozenOf)
+    const file = photoName(src);
+    return PHOTOS[file]?.length && PHOTOS[file].every((it) => it.kind === 'hat') ? new URL(`xmas/team/${file}`, document.baseURI).href : null;
   };
   const frozenOf = async (src) => {
-    const file = src.split('/').pop().split('?')[0], list = store.p[file] ?? [], baked = bakedOf(src);
+    const file = photoName(src), list = store.p[file] ?? [], baked = bakedOf(src);
     if (!baked && !list.length) return null;
     const key = `${file} ${JSON.stringify(list)}`;
     if (frozen.has(key)) return frozen.get(key);
     const made = (async () => {
-      const pic = await loadImg(baked ?? src);
+      const pic = await loadImg(baked ?? src).catch((err) => (baked ? loadImg(src) : Promise.reject(err)));
       if (!list.length) return pic.src;
       const c = document.createElement('canvas');
       c.width = pic.naturalWidth; c.height = pic.naturalHeight;

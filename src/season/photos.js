@@ -62,8 +62,21 @@ export const PHOTOS = {
 let made = 0;
 const own = (svg) => { const n = ++made; return svg.replace(/id="([^"]+)"/g, `id="$1-${n}"`).replace(/url\(#([^)]+)\)/g, `url(#$1-${n})`); };
 
+/**
+ * A picture's own file name, from its address, as PHOTOS (and the gnome's lists, and the splats kept) name
+ * it: the site as built renames the files in assets/ with a mark of their contents (assets/team/aadi.webp
+ * is assets/aadi-Bo-VAqRG.webp there; the dev server keeps the names), so the mark is taken off.
+ * @param {string | null | undefined} src
+ */
+export function photoName(src) {
+  const base = (src || '').split(/[?#]/)[0].split('/').pop();
+  if (PHOTOS[base]) return base;
+  const m = base.match(/^(.+)-[A-Za-z0-9_-]{8}(\.[A-Za-z0-9]+)$/);
+  return m ? m[1] + m[2] : base;
+}
+
 /** Overlays for one <img> (its own list, or the one PHOTOS has for its file). @returns {() => void} */
-export function dress(img, items = PHOTOS[(img.getAttribute('src') || img.dataset.src || '').split('/').pop()]) {
+export function dress(img, items = PHOTOS[photoName(img.getAttribute('src') || img.dataset.src)]) {
   if (!items?.length) return () => {};
   const host = img.parentElement;
   if (getComputedStyle(host).position === 'static') host.classList.add('xmas-photo-host');
@@ -154,7 +167,7 @@ export function dress(img, items = PHOTOS[(img.getAttribute('src') || img.datase
  * and the writers' panel: its photo, and the copy that flies into it). */
 export function dressPhotos() {
   const undo = new Map();
-  const fileOf = (img) => (img.getAttribute('src') || '').split('/').pop().split('?')[0];
+  const fileOf = (img) => photoName(img.getAttribute('src'));
   const consider = (img) => {
     if (undo.has(img) || !PHOTOS[fileOf(img)] || img.classList.contains('spotlight__flyer')) return;
     // (a copy of a dressed picture's box brings a copy of its overlay, placed for the other's size: gone)
