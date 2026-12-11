@@ -30,6 +30,8 @@ import gsap from 'gsap';
 import { VectorLogo } from './vectorLogo.js';
 import { LogoStar } from './star.js';
 import { hexToVec3, flattenStar } from './flat.js';
+import { santaCap, headTop, isChristmas } from './santaCap.js';
+import { LOGO_CAP } from './logoCap.js';
 
 const DEG = Math.PI / 180;
 const DRAG_RAD_PER_PX = Math.PI / 420; // a 420 px drag turns the statue half way round
@@ -37,6 +39,7 @@ const MAX_FLING = 8; // rad/s; a hard flick coasts about half a turn
 const FOLLOW = 10 * DEG; // how far the statue leans toward the cursor
 const LOGO_SWAY = 0.35; // radians: the logo turns away and back over the logo phase
 const LOGO_DRIFT = 0.08; // radians: the slow idle sway while the logo holds
+const MORPH_FLOW = 0.5; // how far the robes' stream carries its pieces on toward the logo (src/scene/morph.js)
 // the close-up (zoom phase): her head, hand and mask, with the logo's forming on them, fill at
 // most this share of the view's height and width (on a phone the width decides)
 const CLOSE_UP = { height: 0.45, width: 0.7 };
@@ -338,6 +341,8 @@ export class Stage {
     this.turntable.name = 'Turntable';
     this.turntable.add(this.statue.root);
     this.scene.add(this.turntable);
+    // at Christmas, a Santa hat on her head (src/scene/santaCap.js)
+    if (isChristmas()) this._wearCap();
 
     const matcapPixels = await matcaps;
     if (this.disposed) return;
@@ -452,6 +457,124 @@ export class Stage {
   }
 
   /** Rest and end rotations per bone, from the GLB's "Pose" clip (frame 0 = rest, last = end). */
+  /** Christmas: a Santa hat on the statue's head, on the head's bone (it turns and nods with her). */
+  _wearCap() {
+    const bones = this.skinned?.skeleton.bones ?? [];
+    const head = bones.find((b) => b.name === 'head') ?? bones.find((b) => /head/i.test(b.name));
+    if (!head) return;
+    this.turntable.updateMatrixWorld(true);
+    const from = head.getWorldPosition(new THREE.Vector3());
+    const found = headTop((fn) => forEachVertex(this.statue.root, fn), { from, near: this.statue.height * 0.075 });
+    if (!found) return;
+    const cap = santaCap(found.radius * 0.9);
+    cap.position.set(found.centre.x, found.top.y - found.radius * 0.82, found.centre.z);
+    cap.updateMatrixWorld(true);
+    // (held by the bone that carries the top of her head most, by the skin's own weights: the one named
+    // head may turn further than the stone over it does)
+    const sk = this.skinned, geo = sk.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    const weight = new Map(), v = new THREE.Vector3(), reach = found.radius * 1.1;
+    sk.updateMatrixWorld(true);
+    for (let i = 0; i < geo.attributes.position.count; i++) {
+      sk.getVertexPosition(i, v).applyMatrix4(sk.matrixWorld);
+      if (v.distanceTo(found.top) > reach) continue;
+      for (let k = 0; k < 4; k++) {
+        const w = sw.getComponent(i, k);
+        if (w > 0) weight.set(si.getComponent(i, k), (weight.get(si.getComponent(i, k)) ?? 0) + w);
+      }
+    }
+    let carrier = head, most = 0;
+    for (const [b, w] of weight) if (w > most) { most = w; carrier = bones[b] ?? head; }
+    carrier.attach(cap);
+    cap.traverse((o) => o.layers.enable(STATUE_LAYER));
+    this.cap = cap;
+    this.capR = found.radius * 0.9;
+    this._capSeat = { at: cap.position.clone(), R: found.radius / carrier.getWorldScale(new THREE.Vector3()).x };
+    this._seatCap();
+  }
+
+  /**
+   * Her hat, in her head's own frame (the head bone's: y up her skull, x out of her face, where she
+   * presses the mask at the end; z across, ear to ear): worn back on
+   * the crown, leant back, its tip hanging behind her head, so the brim is above her hairline and all of
+   * her face shows from every side, through the turn and as she bows to the mask (the owner's call,
+   * 11 Dec). back, up: how far it sits behind and above where it was found (in head radii); lean: its
+   * tilt back (radians); side: its tip's turn to one side.
+   */
+  _seatCap({ back = 0.3, up = 0.2, lean = 0.5, side = 0.3 } = {}) {
+    const { at, R } = this._capSeat;
+    this.cap.position.copy(at).add(new THREE.Vector3(-back * R, up * R, 0));
+    const Y = new THREE.Vector3(-Math.sin(lean), Math.cos(lean), 0);
+    const toward = new THREE.Vector3(-Math.cos(side), 0, Math.sin(side)); // (behind her, a little to one side)
+    const X = toward.addScaledVector(Y, -toward.dot(Y)).normalize();
+    const Z = new THREE.Vector3().crossVectors(X, Y);
+    this.cap.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+    this.cap.updateMatrixWorld(true);
+  }
+
+  /** Where her hat is in the turntable's space (the pose as it stands): its place, turn and size. */
+  _capInTurntable() {
+    this.turntable.updateWorldMatrix(true, false);
+    this.cap.updateWorldMatrix(true, false);
+    const m = new THREE.Matrix4().copy(this.turntable.matrixWorld).invert().multiply(this.cap.matrixWorld);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(), k = new THREE.Vector3();
+    m.decompose(p, q, k);
+    return { p, q, k: k.x };
+  }
+
+  /**
+   * Christmas, through the morph: her hat (the logo's, src/scene/logoCap.js) does not go: it sits where
+   * hers sat on her head while her face holds, hops across onto the logo's mask as her face changes
+   * (the logo wears it there, on the D's crown, just over the mask), and from then on rides with the
+   * logo as it closes up and grows into its place (the owner's call, 11 Dec: it had been gone between).
+   */
+  _placeLogoCap(m, t) {
+    const cap = this.logoCap, u = m.uniforms, fit = u.uFit.value, S = this._capStart;
+    // where its place on the logo is just now: the logo's own map (src/scene/morph.js), the mask's part
+    const end = (this._capEnd ??= new THREE.Vector3())
+      .copy(this.logoCapAt).sub(u.uCenter.value).multiplyScalar(fit.w)
+      .add(this._capV.set(fit.x, fit.y, fit.z)).addScaledVector(u.uShift.value[1], u.uSettle.value);
+    if (!S) {
+      // (no hat on her: it comes as the logo is whole)
+      const on = smoothstep(0.86, 1, t);
+      cap.position.copy(end);
+      cap.quaternion.copy(this.logoCapQ);
+      cap.scale.setScalar(Math.max(0.001, on * fit.w));
+      return;
+    }
+    const w = smoothstep(0.17, 0.33, t);
+    cap.position.lerpVectors(S.p, end, w);
+    cap.position.y += Math.sin(Math.PI * w) * this.capR * 1.4;
+    cap.quaternion.slerpQuaternions(S.q, this.logoCapQ, w);
+    const k0 = (S.k * this.capR) / this.logoCapR;
+    cap.scale.setScalar(k0 * (fit.w / k0) ** w);
+  }
+
+  /**
+   * Christmas: a Santa hat for the logo, where src/scene/logoCap.js puts it on the mark (its units, laid
+   * into the turntable by the flat hand-over's own map), upright and square on as the mark is, so the
+   * vector's flat drawing of it takes over without a seam.
+   */
+  _capTheLogo({ svgToLocal, z }) {
+    const at = (x, y) => new THREE.Vector3(x, y, z).applyMatrix4(svgToLocal);
+    const o = at(LOGO_CAP.x, LOGO_CAP.y);
+    const ex = at(LOGO_CAP.x + 1, LOGO_CAP.y).sub(o), ey = at(LOGO_CAP.x, LOGO_CAP.y - 1).sub(o);
+    const unit = ex.length();
+    // the mark's right and up (whichever way the map turns them), and toward the viewer
+    const X = ex.normalize(), Y = ey.addScaledVector(X, -ey.dot(X)).normalize(), Z = new THREE.Vector3().crossVectors(X, Y);
+    const cap = santaCap(LOGO_CAP.r * unit);
+    cap.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+    cap.rotateZ(-LOGO_CAP.turn * DEG); // (the drawing's lean: + there is clockwise on the screen)
+    cap.position.copy(o);
+    cap.visible = false;
+    cap.traverse((m) => m.layers.enable(STATUE_LAYER));
+    this.turntable.add(cap);
+    this.logoCap = cap;
+    this.logoCapR = LOGO_CAP.r * unit;
+    this.logoCapAt = o.clone();
+    this.logoCapQ = cap.quaternion.clone();
+    this._capV = new THREE.Vector3();
+  }
+
   _readPose(animations = []) {
     this.pose = [];
     const clip = animations.find((a) => a.name === 'Pose') ?? animations[0];
@@ -496,6 +619,8 @@ export class Stage {
     const job = () => {
       const { arm, head } = this.tracks;
       this._applyPose(1, 1);
+      // (her hat where it sits at the end pose, the morph's first frame: src/scene/Stage.js _placeLogoCap)
+      if (this.cap) this._capStart = this._capInTurntable();
       const hand = this.skinned.skeleton.bones.find((b) => /^hand/.test(b.name));
       const origin = this.turntable.worldToLocal(hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.13, 0)));
       const j = morphJob(this.skinned, this.turntable, { svgText, regions, center: c.toArray(), radius: this.statue.radius - MORPH.lift - 0.02, maxTriangles: triangles * 0.6, origin: origin.toArray() });
@@ -534,7 +659,10 @@ export class Stage {
     // the vector stand-in it hands over to at the end, laid exactly over it
     const flat = { svgToLocal: new THREE.Matrix4().fromArray(r.flat.svgToLocal), z: r.flat.z, outline: r.flat.outline };
     this.logoFlat = flat;
-    this.vector = new VectorLogo(svgText, { after: this.container, outline: flat.outline });
+    this.vector = new VectorLogo(svgText, { after: this.container, outline: flat.outline, cap: isChristmas() });
+    // at Christmas the logo she becomes wears a hat too, once it is whole, and keeps it on to the end:
+    // the 3D hat until the vector takes over, then the vector's own drawing of it, in the same place
+    if (isChristmas()) this._capTheLogo(flat);
     this.vector.setBehind(this.logoInFront === false);
     // before it hands over, the 3D logo goes flat (src/scene/flat.js): into the plane of its front
     // face, in the vector's gradient, which runs from the top of the SVG's box to its foot
@@ -704,9 +832,15 @@ export class Stage {
     }
     const morphing = !!m && tr.morph > 0;
     let grow = 0;
+    // the stream goes on flowing while the morph is under way, the scroll moving or not (the held act,
+    // the five ways onto the stage, sits in the middle of it): a picture that moves with time alone,
+    // as the logo's drift is (_rest, _driftOnly, _signature)
+    this._flowing = morphing && tr.morph < 1 && !this.reducedMotion;
     if (m) {
       m.mesh.visible = morphing;
       grow = m.update(tr.morph);
+      m.uniforms.uFlow.value = this.time;
+      m.uniforms.uFlowAmp.value = this._flowing ? MORPH_FLOW : 0;
       // once the vector is fully in, the 3D logo stops drawing colour; it still casts its shadow
       // and keeps the stars clear of the mark
       const solid = !(this.vector && tr.vector >= FLAT_BY);
@@ -729,6 +863,13 @@ export class Stage {
     this.turntable.scale.setScalar(k);
     this.turntable.position.y = this.statue.center.y * (1 - k);
     if (this.skinned) this.skinned.visible = !morphing;
+    if (this.cap) this.cap.visible = !morphing;
+    // (her hat goes over onto the logo's mask as her face changes and rides with it (_placeLogoCap), and
+    // stays on until the vector, wearing its own drawing of the same hat in the same place, takes over)
+    if (this.logoCap) {
+      this.logoCap.visible = morphing && !(this.vector && tr.vector >= FLAT_BY);
+      if (this.logoCap.visible) this._placeLogoCap(m, tr.morph);
+    }
     // the shadow map follows the shape and the turn
     const shape = `${statueYaw.toFixed(4)},${k.toFixed(4)},${tr.arm.toFixed(4)},${tr.head.toFixed(4)},${morphing ? tr.morph.toFixed(4) : 'statue'}`;
     if (shape !== this._shapeSig) {
@@ -850,13 +991,14 @@ export class Stage {
     return [s.stageLight, s.ringReveal, s.lightMix, s.keyLevel, s.ringLevel, s.frameX, s.frameY, s.spin, this.turntable.rotation.y, s.arc, s.dolly,
       s.parX, s.parY, s.daylight, this.seqOverride ?? s.seq, t.hover, this.width, this.height, this.camera.fov, this.morph ? 1 : 0,
       this._focusBlend ?? 1, Math.min(this.height + 1, this._occluderTop()),
-      this.star?.twinkling ? Math.round(this.time * 30) : 0].map(r).join(',');
+      this.star?.twinkling || this._flowing ? Math.round(this.time * 30) : 0].map(r).join(',');
   }
 
   _tick(time) {
     const at = time ?? performance.now();
     if (!this._gate(at)) return; // the frame's own time, not when this callback began
-    // lite tier: a frame in which only the logo's idle drift has moved is drawn 15 times a second, not 30
+    // lite tier: a frame in which only the logo's idle drift (or the morph's stream) has moved is drawn 15
+    // times a second, not 30
     // (the drift moves the logo's edge by less than half a pixel between two of them, and keeps its path
     // and pace: it follows the clock); each such frame was the whole stage drawn again, its shadow too
     if (liteTier() && this._driftOnly(at) && !this._driftGate(at)) return;
@@ -1194,11 +1336,14 @@ export class Stage {
     this._vectorKey = key;
     const r = this.renderer, mat = this.morph.mesh.material, flat = this.morph.uniforms.uFlat;
     const cw = mat.colorWrite, dw = mat.depthWrite, shadows = r.shadowMap.needsUpdate, fv = flat.value;
+    const cap = this.logoCap, capOn = cap?.visible;
     mat.colorWrite = mat.depthWrite = true;
     flat.value = 0; // the lit stone, not its flat stand-in
+    if (cap) cap.visible = false; // (nor the red of its Christmas hat, over its crown)
     r.render(this.scene, this.camera);
     r.shadowMap.needsUpdate = shadows;
     mat.colorWrite = cw; mat.depthWrite = dw; flat.value = fv;
+    if (cap) cap.visible = capOn;
     // the mark's box on screen, in drawing-buffer pixels
     const { o, x, y } = this._vectorCorners();
     const xs = [o.x, x.x, y.x, x.x + y.x - o.x], ys = [o.y, x.y, y.y, x.y + y.y - o.y];
@@ -1241,7 +1386,8 @@ export class Stage {
 
   /**
    * A tick with nothing to draw. Where nothing moves with time alone (the logo's drift moves from the
-   * logo phase until the vector has taken over, the star twinkles while it is in the sky), with no hand
+   * logo phase until the vector has taken over, the morph's stream flows while it is under way, the star
+   * twinkles while it is in the sky), with no hand
    * on the statue and no fling running down, once the frame's signature has held for half a second
    * while GSAP's ticker stood still too (nothing animating the stage's state, the scroll's scrub caught
    * up), the loop stops asking for frames: the stage only waits, and what it would draw is on the
@@ -1251,7 +1397,7 @@ export class Stage {
   _rest() {
     const t = this.turn, tr = this.tracks;
     const frame = gsap.ticker.frame;
-    const timed = !!this.star?.twinkling || (!this.reducedMotion && tr.logo > 0 && !(this.vector && tr.vector >= 1));
+    const timed = !!this.star?.twinkling || !!this._flowing || (!this.reducedMotion && tr.logo > 0 && !(this.vector && tr.vector >= 1));
     const calm = frame === this._gsapFrame && !t.held && !t.vel && !t.drag && !timed && !this._settling && !this.lost;
     this._gsapFrame = frame;
     this._quiet = calm ? this._quiet + 1 : 0;
@@ -1262,7 +1408,7 @@ export class Stage {
     }
   }
 
-  /** Lite tier: whether the frame would move nothing but the logo's idle drift (no scroll, tween, hand, fling or pointer since the last frame). */
+  /** Lite tier: whether the frame would move nothing but the logo's idle drift or the morph's stream (no scroll, tween, hand, fling or pointer since the last frame). */
   _driftOnly(now) {
     const t = this.turn, tr = this.tracks;
     const frame = gsap.ticker.frame, pointer = `${this.pointer.x},${this.pointer.y}`;
@@ -1270,7 +1416,7 @@ export class Stage {
     this._driftFrame = frame;
     this._driftPointer = pointer;
     return still && now - this._scrollAt > 250 && !this.reducedMotion && !t.held && !t.vel && !t.drag && t.hover === t.hoverTarget
-      && !this._settling && !this.star?.twinkling && tr.logo > 0 && !(this.vector && tr.vector >= 1);
+      && !this._settling && !this.star?.twinkling && (this._flowing || (tr.logo > 0 && !(this.vector && tr.vector >= 1)));
   }
 
   /** Something may have changed what the stage shows: a stage asleep asks for frames again. */

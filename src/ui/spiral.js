@@ -136,6 +136,132 @@ void main() {
   outColor = vec4(0.03, 0.0, 0.02, ${SHADOW.toFixed(2)} * vShow * soft);
 }`;
 
+// Christmas (html[data-season="christmas"]): a rope of gold tinsel pulled taut up each spiral's middle,
+// drawn with the column in the same pass (the same frame, the same depth: the near turns hide it, it
+// hides the far side). It turns and rises with the ribbon exactly as the pictures do (uTurn.x the angle
+// the ribbon has come round, uTurn.y the rise with it), its strands wrapped round within TINSEL_Y of
+// the middle, each strand by its root so none is torn across; each strand glints in its turn (uTurn.z
+// the time).
+const TINSEL_Y = 7;
+const TINSEL_VERT = `#version 300 es
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aCol;
+layout(location = 2) in vec2 aRoot; // the strand's root's height, its glint's phase
+uniform mat4 uMVP;
+uniform vec3 uTurn;
+out vec3 vCol;
+void main() {
+  float c = cos(uTurn.x), s = sin(uTurn.x);
+  float root = mod(aRoot.x + uTurn.y + ${TINSEL_Y.toFixed(1)}, ${(TINSEL_Y * 2).toFixed(1)}) - ${TINSEL_Y.toFixed(1)};
+  float g = pow(0.5 + 0.5 * sin(uTurn.z * 1.7 + aRoot.y), 14.0);
+  vCol = aCol * (0.8 + g * 1.3);
+  gl_Position = uMVP * vec4(aPos.x * c - aPos.z * s, aPos.y - aRoot.x + root, aPos.x * s + aPos.z * c, 1.0);
+}`;
+const TINSEL_FRAG = `#version 300 es
+precision mediump float;
+in vec3 vCol;
+out vec4 outColor;
+void main() { outColor = vec4(min(vCol, vec3(1.0)), 1.0); }`;
+const TINSEL_GOLD = [[1.0, 0.8, 0.34], [0.86, 0.6, 0.16], [1.0, 0.92, 0.62], [0.68, 0.46, 0.1]];
+/** The tinsel's strands: [positions (x, y, z a vertex), colours, roots], two vertices a strand. */
+function tinselStrands(lite) {
+  const step = lite ? 0.008 : 0.0045, per = lite ? 3 : 4;
+  const n = Math.round((TINSEL_Y * 2) / step) * per;
+  const pos = new Float32Array(n * 6), col = new Float32Array(n * 6), root = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const y = -TINSEL_Y + (Math.floor(i / per) + Math.random()) * step;
+    // (out every way round the axis, a little up or more down; its root a hair off the axis)
+    const th = Math.random() * TAU, ph = -0.6 + Math.random() * 0.95, len = 0.06 + Math.random() * 0.07;
+    const dx = Math.cos(th) * Math.cos(ph), dy = Math.sin(ph), dz = Math.sin(th) * Math.cos(ph);
+    const r0 = 0.012;
+    pos.set([dx * r0, y + dy * r0, dz * r0, dx * len, y + dy * len, dz * len], i * 6);
+    const c = TINSEL_GOLD[(Math.random() * TINSEL_GOLD.length) | 0];
+    col.set([c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, c[0], c[1], c[2]], i * 6);
+    const phase = Math.random() * 40;
+    root.set([y, phase, y, phase], i * 4);
+  }
+  return { pos, col, root, count: n * 2 };
+}
+
+// Christmas: a string of fairy lights wound round each spiral in the gap between its turns (the owner's
+// call, 11 Dec), riding along with the pictures: a light at LIGHT_STEP along the ribbon, warm white or red
+// as the page's own string is, on a dark wire sagging between them. A light (and a stretch of wire) is
+// placed by where it is along the ribbon (aSeg.x, from the run's start) less how far the pictures have
+// come (uLight.x), kept within LIGHT_SPAN either way of the front (each stretch wrapped whole, far round
+// the back where none is drawn). They twinkle slowly; the faster the spirals spin (uLight.z, 0 to 1) the
+// quicker and brighter, until, spun hard, a chase runs along the string; still with reduced motion and on
+// the lite tier (uLight.y, the time, held at 0). The near turns hide the lights behind them.
+const LIGHT_STEP = 0.3, LIGHT_SPAN = 4 * TAU * R, LIGHT_LIFT = H / 2 + (PITCH - H) / 2, LIGHT_SAG = 0.05;
+const LIGHT_WIRE = [0.16, 0.2, 0.14];
+const LIGHT_PLACE = `
+uniform mat4 uMVP;
+uniform vec4 uLight; // how far the pictures have come, the time, the speed, the screen's pixels a unit at 1 away
+vec4 lightAt(float base, float du, float dy) {
+  float u = mod(base - uLight.x + ${LIGHT_SPAN.toFixed(4)}, ${(LIGHT_SPAN * 2).toFixed(4)}) - ${LIGHT_SPAN.toFixed(4)} + du;
+  float ang = u / ${R.toFixed(4)};
+  float y = ang / ${TAU.toFixed(8)} * ${PITCH.toFixed(4)};
+  float r = ${R.toFixed(4)} * (1.0 + ${CONE.toFixed(4)} * y) * 1.004;
+  return vec4(sin(ang) * r, y + ${LIGHT_LIFT.toFixed(4)} + dy, cos(ang) * r, 1.0);
+}`;
+const WIRE_VERT = `#version 300 es
+layout(location = 0) in vec3 aSeg; // the stretch's start along the ribbon, how far along it this point is, its sag
+${LIGHT_PLACE}
+void main() { gl_Position = uMVP * lightAt(aSeg.x, aSeg.y, -aSeg.z); }`;
+const WIRE_FRAG = `#version 300 es
+precision mediump float;
+out vec4 outColor;
+void main() { outColor = vec4(${LIGHT_WIRE.map((v) => v.toFixed(2)).join(', ')}, 1.0); }`;
+const BULB_VERT = `#version 300 es
+layout(location = 0) in vec3 aSeg; // where it is along the ribbon, its number on the string, its twinkle's phase
+layout(location = 1) in vec3 aCol;
+${LIGHT_PLACE}
+out vec3 vCol;
+out float vGlow;
+void main() {
+  vec4 p = lightAt(aSeg.x, 0.0, 0.0);
+  gl_Position = uMVP * p;
+  float sp = uLight.z, t = uLight.y;
+  // (the twinkle: slow and gentle at rest, quicker and deeper with the speed; spun hard, a chase)
+  float tw = 0.5 + 0.5 * sin(t * (1.1 + 7.0 * sp) + aSeg.z);
+  float chase = 0.5 + 0.5 * sin(aSeg.y * 1.4 - t * 14.0);
+  float on = mix(0.78 + 0.22 * tw, 0.35 + 0.65 * chase * chase, smoothstep(0.55, 0.95, sp));
+  float back = 0.55 + 0.45 * smoothstep(-0.6, 0.4, p.z / length(p.xz)); // (dimmer round the back)
+  vCol = aCol;
+  vGlow = on * back * (1.0 + 0.45 * sp);
+  gl_PointSize = 0.17 * uLight.w / gl_Position.w * (0.85 + 0.25 * on);
+}`;
+const BULB_FRAG = `#version 300 es
+precision mediump float;
+in vec3 vCol;
+in float vGlow;
+out vec4 outColor;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  if (d > 1.0) discard;
+  float core = smoothstep(0.22, 0.13, d);
+  float halo = exp(-d * d * 4.0) * (1.0 - d) * 0.85;
+  vec3 c = min(vCol * (core * (0.55 + 0.45 * vGlow) + halo * vGlow) + core * 0.25 * vGlow, vec3(1.0));
+  outColor = vec4(c, core); // (premultiplied: the glow added over what is behind it)
+}`;
+const LIGHT_COLS = [[1.0, 0.86, 0.6], [1.0, 0.2, 0.24]];
+/** The string: its lights ([along, number, phase], colours) and its wire's stretches ([start, along, sag], two points a line). */
+function lightString(lite) {
+  const step = lite ? LIGHT_STEP * 1.35 : LIGHT_STEP;
+  const n = Math.ceil((LIGHT_SPAN * 2) / step);
+  const bulb = new Float32Array(n * 3), col = new Float32Array(n * 3), PARTS = lite ? 3 : 5;
+  const wire = new Float32Array(n * PARTS * 2 * 3);
+  for (let i = 0; i < n; i++) {
+    const at = i * step;
+    bulb.set([at, i, Math.random() * TAU], i * 3);
+    col.set(LIGHT_COLS[Math.random() < 0.42 ? 1 : 0], i * 3);
+    for (let j = 0; j < PARTS; j++) {
+      const a = j / PARTS, b = (j + 1) / PARTS;
+      wire.set([at, a * step, LIGHT_SAG * Math.sin(Math.PI * a), at, b * step, LIGHT_SAG * Math.sin(Math.PI * b)], (i * PARTS + j) * 6);
+    }
+  }
+  return { bulb, col, count: n, wire, wireCount: n * PARTS * 2 };
+}
+
 /** A point on the ribbon (as the vertex shader places it): `u` along it from the front, `v` up it (0-1). */
 function ribbonAt(u, v, out) {
   const ang = u / R;
@@ -234,6 +360,50 @@ export function setupSpirals(ctx) {
   const loc = (p, names) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
   const U = loc(ribbonP, ['uMVP', 'uRibbon', 'uTex', 'uInside', 'uBg']);
   const S = shadowP ? loc(shadowP, ['uMVP', 'uRibbon']) : null;
+  // (the tinsel, at Christmas: its own program and strands; without them, the spirals as ever)
+  const tinselP = document.documentElement.dataset.season === 'christmas' ? program(TINSEL_VERT, TINSEL_FRAG) : null;
+  let tinsel = null;
+  if (tinselP) {
+    const t = tinselStrands(lite);
+    const tv = gl.createVertexArray();
+    gl.bindVertexArray(tv);
+    const bufs = [[t.pos, 3], [t.col, 3], [t.root, 2]].map(([data, size], i) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, 0, 0);
+      return b;
+    });
+    gl.bindVertexArray(null);
+    tinsel = { vao: tv, bufs, count: t.count, U: loc(tinselP, ['uMVP', 'uTurn']) };
+  }
+  // (the string of lights, at Christmas too: a program for the wire, one for the lights)
+  let lights = null;
+  if (tinselP) {
+    const wireP = program(WIRE_VERT, WIRE_FRAG), bulbP = program(BULB_VERT, BULB_FRAG);
+    if (wireP && bulbP) {
+      const L = lightString(lite);
+      const vaoOf = (arrays) => {
+        const v = gl.createVertexArray();
+        gl.bindVertexArray(v);
+        const bufs = arrays.map((data, i) => {
+          const b = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, b);
+          gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(i);
+          gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 0, 0);
+          return b;
+        });
+        gl.bindVertexArray(null);
+        return { v, bufs };
+      };
+      lights = {
+        wireP, bulbP, wire: vaoOf([L.wire]), bulbs: vaoOf([L.bulb, L.col]), count: L.count, wireCount: L.wireCount,
+        W: loc(wireP, ['uMVP', 'uLight']), B: loc(bulbP, ['uMVP', 'uLight']),
+      };
+    } else { if (wireP) gl.deleteProgram(wireP); if (bulbP) gl.deleteProgram(bulbP); }
+  }
   // the strip: SEG quads, two vertices (bottom, top) at each step along it
   const uvs = new Float32Array((SEG + 1) * 4);
   for (let i = 0; i <= SEG; i++) uvs.set([i / SEG, 0, i / SEG, 1], i * 4);
@@ -640,6 +810,43 @@ export function setupSpirals(ctx) {
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.disable(gl.CULL_FACE);
+      }
+      // the tinsel up its middle, come round and up as far as the ribbon has (off: the pictures' way
+      // along it; a point on the ribbon turns off / R back and drops with it)
+      if (tinsel) {
+        const turned = off / R;
+        gl.useProgram(tinselP);
+        gl.uniformMatrix4fv(tinsel.U.uMVP, false, c.mvp);
+        gl.uniform3f(tinsel.U.uTurn, turned, -(turned / TAU) * PITCH, reduced ? 0 : now / 1000);
+        gl.bindVertexArray(tinsel.vao);
+        gl.drawArrays(gl.LINES, 0, tinsel.count);
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      }
+      // the string of lights between its turns: the wire, then the lights over it, their glow added
+      // over what is behind them (the near turns in front of them hide them)
+      if (lights) {
+        const px = (HH / 2) / Math.tan(FOV / 2);
+        const t = reduced || lite ? 0 : now / 1000;
+        const sp = reduced || lite ? 0 : Math.min(1, Math.abs(drag ? drag.v : cur) / 0.12);
+        gl.useProgram(lights.wireP);
+        gl.uniformMatrix4fv(lights.W.uMVP, false, c.mvp);
+        gl.uniform4f(lights.W.uLight, off, t, sp, px);
+        gl.bindVertexArray(lights.wire.v);
+        gl.drawArrays(gl.LINES, 0, lights.wireCount);
+        gl.useProgram(lights.bulbP);
+        gl.uniformMatrix4fv(lights.B.uMVP, false, c.mvp);
+        gl.uniform4f(lights.B.uLight, off, t, sp, px);
+        gl.bindVertexArray(lights.bulbs.v);
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.drawArrays(gl.POINTS, 0, lights.count);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
       }
     }
     gl.bindVertexArray(null);
@@ -1077,6 +1284,12 @@ export function setupSpirals(ctx) {
     gl.deleteVertexArray(vao);
     gl.deleteProgram(ribbonP);
     if (shadowP) gl.deleteProgram(shadowP);
+    if (tinsel) { tinsel.bufs.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(tinsel.vao); gl.deleteProgram(tinselP); }
+    if (lights) {
+      for (const o of [lights.wire, lights.bulbs]) { o.bufs.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(o.v); }
+      gl.deleteProgram(lights.wireP);
+      gl.deleteProgram(lights.bulbP);
+    }
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     canvas.remove();
     fade.remove();

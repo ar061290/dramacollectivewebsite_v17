@@ -66,7 +66,11 @@ const noop = { drop() {}, cleanup() {} };
  * @returns {{ drop: (theme: string) => void, cleanup: () => void }}
  */
 export function setupEarrings({ reduced, opened }) {
-  const button = document.querySelector('[data-theme-toggle]');
+  // (at Christmas the theme switch is put away for the season, christmas.css: the earring hangs from the
+  // music button instead, coming down each time it is pressed, the moon for the dark theatre or the sun
+  // for a page lit by the address, ?theme=light)
+  const season = document.documentElement.dataset.season === 'christmas';
+  const button = document.querySelector(season ? '[data-music-toggle]' : '[data-theme-toggle]');
   if (!button) return noop;
   // a page with a flourish of its own on the switch has none (To do: a shower of blossom, todo.js)
   if (document.body.hasAttribute('data-no-earrings')) return noop;
@@ -449,6 +453,10 @@ export function setupEarrings({ reduced, opened }) {
   root.addEventListener('pointerleave', onLeave);
   wide.addEventListener('change', onWide);
 
+  // (Christmas: the music button's press brings the page's theme's earring down)
+  const onMusic = () => drop(root.dataset.theme === 'light' ? 'light' : 'dark');
+  if (season) button.addEventListener('click', onMusic);
+
   /** The theme has just been switched by the visitor (src/ui/theme.js): bring its earring down. */
   const drop = (theme) => {
     if (off || gone || !wide.matches) return;
@@ -504,6 +512,7 @@ export function setupEarrings({ reduced, opened }) {
   };
 
   const cleanup = () => {
+    button.removeEventListener('click', onMusic);
     gone = true;
     if (idleId) (window.cancelIdleCallback ?? clearTimeout)(idleId);
     cancelAnimationFrame(frame);

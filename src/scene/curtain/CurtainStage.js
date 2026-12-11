@@ -22,6 +22,9 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { frameGate, pixelRatio, liteTier } from '../../util/env.js';
 import { stopLoop } from '../loop.js';
 import { onLite } from '../../util/governor.js';
+import { isChristmas } from '../santaCap.js';
+import { tinselBoard } from '../tinsel.js';
+import { tinselWorld, scallops, TINSEL_GOLD, TINSEL_RED } from '../../season/tinsel.js';
 
 // velvet and light per page, from the plum palette (tokens.css) and the gold of the stage lamps;
 // `day` is the light theme's curtain (house lights up): a pale rose velvet in a lit house
@@ -512,6 +515,9 @@ export class CurtainStage {
       bar.position.set(x, board.position.y + y, 0.01);
       sign.add(bar);
     }
+    // Christmas: tinsel draped over the board, taken hold of and swinging with it (src/scene/tinsel.js)
+    this.tinsel?.dispose();
+    this.tinsel = isChristmas() ? tinselBoard(sign, { fw, fh, by: board.position.y, time: this.u.uTime, lite: liteTier(), tinselWorld, scallops, gold: TINSEL_GOLD, red: TINSEL_RED }) : null;
     // cables up to the pelmet
     const cableLen = Math.max(0.05, hangY - sign.position.y);
     for (const x of [-fw * 0.38, fw * 0.38]) {
@@ -587,7 +593,33 @@ export class CurtainStage {
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit) ? hit : null;
   }
 
+  /** The pointer on the board's own plane, in its group's space (or null). */
+  _toSign(e) {
+    if (!this.sign) return null;
+    const r = this.container.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = (this._ray ??= new THREE.Raycaster());
+    ray.setFromCamera(ndc, this.camera);
+    const z = this.sign.getWorldPosition(this._sw ??= new THREE.Vector3()).z;
+    const hit = new THREE.Vector3();
+    return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -z), hit) ? this.sign.worldToLocal(hit) : null;
+  }
+
   _onPointer(e) {
+    // the tinsel: held and pulled, or brushed aside by a passing mouse
+    if (this.tinsel) {
+      const held = this.tinselHold;
+      if (held && e.pointerId === held.id) {
+        const l = this._toSign(e);
+        if (l) held.h.move(l.x, l.y);
+        return this._wake();
+      }
+      if (e.pointerType === 'mouse' && !this.reduced) {
+        const l = this._toSign(e), b = this._brushAt;
+        if (l && b) { this.tinsel.brush(l.x, l.y, l.x - b.x, l.y - b.y); this._wake(); }
+        this._brushAt = l ? { x: l.x, y: l.y } : null;
+      }
+    }
     const p = this._toWorld(e);
     if (p && (e.pointerType === 'mouse' || this.drag)) {
       this.target.x = p.x;
@@ -615,6 +647,12 @@ export class CurtainStage {
 
   _onDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // a hold of the tinsel, rather than of the curtain
+    if (this.tinsel) {
+      const l = this._toSign(e);
+      const h = l && this.tinsel.grab(l.x, l.y);
+      if (h) { h.down(); this.tinselHold = { h, id: e.pointerId }; this._wake(); return; }
+    }
     this.drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, lx: e.clientX, lt: performance.now(), mode: null };
     const p = this._toWorld(e);
     if (p) { this.target.x = p.x; this.target.y = p.y; }
@@ -623,6 +661,8 @@ export class CurtainStage {
   }
 
   _onUp(e) {
+    const held = this.tinselHold;
+    if (held && (!e || e.pointerId === held.id)) { held.h.up(); this.tinselHold = null; this._wake(); return; }
     const d = this.drag;
     if (!d || (e && e.pointerId !== d.id)) return;
     this.drag = null;
@@ -711,7 +751,7 @@ export class CurtainStage {
 
   /** Nothing but the slow sway is going on: no input easing, no chase or flash, no light or theme cue, no ripple. */
   _calm() {
-    if (this.reduced || this.dirty || this._wasMoving) return false;
+    if (this.reduced || this.dirty || this._wasMoving || this._tinselMoving) return false;
     if (this.litFrom >= 0 && this.lit < 1) return false;
     if (this.day !== this.dayTarget) return false;
     const now = this.u.uTime.value;
@@ -741,6 +781,8 @@ export class CurtainStage {
     this.swing.v += (-this.swing.a * 26 - this.swing.v * 4.2) * dt;
     this.swing.a += this.swing.v * dt * 10;
     if (this.sign) this.sign.rotation.z = this.reduced ? 0 : this.swing.a;
+    // the tinsel's ropes, a step (pulled aside as the board swings)
+    this._tinselMoving = this.tinsel ? this.tinsel.step(dt * 60, this.reduced ? { a: 0, v: 0 } : this.swing) : false;
     if (this.chase >= 0) { this.chase += dt * 1.5; if (this.chase > 1.3) this.chase = -1; }
     this.flash = Math.max(0, this.flash - dt * 2.5);
     if (this.litFrom >= 0 && this.lit < 1) {
@@ -760,7 +802,7 @@ export class CurtainStage {
       this.dirty = true;
     }
 
-    const moving = Math.abs(s.part + s.push + s.x + s.y + this.swing.a - before) > 1e-5 || this.chase >= 0 || this.flash > 0;
+    const moving = Math.abs(s.part + s.push + s.x + s.y + this.swing.a - before) > 1e-5 || this.chase >= 0 || this.flash > 0 || this._tinselMoving;
     this._wasMoving = moving;
     if (this.reduced && !moving && !this.dirty) return; // nothing changed: keep the last frame
     this.dirty = false;
@@ -831,6 +873,7 @@ export class CurtainStage {
 
   dispose() {
     this.disposed = true;
+    this.tinsel?.dispose();
     clearTimeout(this._dozeTimer);
     this.offLite?.();
     this.renderer.setAnimationLoop(null);

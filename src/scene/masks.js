@@ -11,6 +11,7 @@
 // moving, the window's size, the theme). A click on a mask puts it away (it fades); a click in the
 // same place brings it back.
 import * as THREE from 'three';
+import { capOnTop, isChristmas } from './santaCap.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { readToken, antialias } from '../util/env.js';
@@ -139,6 +140,8 @@ export class Masks {
       const bb = m.geometry.boundingBox;
       m.userData.aspect = (bb.max.x - bb.min.x) / (bb.max.y - bb.min.y);
       this.scene.add(m);
+      // at Christmas, a Santa hat on each (src/scene/santaCap.js)
+      if (isChristmas()) m.userData.cap = capOnTop(m, { share: 0.14, size: 1.05, rotation: [-0.1, 0, m === undefined ? 0 : -0.15] });
       return m;
     });
 
@@ -234,13 +237,18 @@ export class Masks {
     const side = (w - this.textColumn) / 2 - 40;
     let scale = h * 0.84;
     for (const m of this.masks) scale = Math.min(scale, (side * 2) / m.userData.aspect);
+    // (at Christmas a little smaller, and drawn in from the edges, so that more than half of each
+    // shows, its hat on: in about the same room)
+    const xmas = isChristmas();
+    if (xmas) scale *= 0.8;
     this.scale = Math.max(0, scale);
     const [tragedy, comedy] = this.masks;
+    const inward = (m) => (xmas ? this.scale * m.userData.aspect * 0.16 : 0);
     tragedy.scale.setScalar(this.scale);
-    tragedy.position.set(-w / 2, 0, 0);
+    tragedy.position.set(-w / 2 + inward(tragedy), xmas ? -this.scale * 0.06 : 0, 0);
     tragedy.rotation.set(0, TURN, 0);
     comedy.scale.setScalar(this.scale);
-    comedy.position.set(w / 2, 0, 0);
+    comedy.position.set(w / 2 - inward(comedy), xmas ? -this.scale * 0.06 : 0, 0);
     comedy.rotation.set(0, -TURN, 0);
     // where each lies on the screen (what a click there turns), from its box
     for (const m of this.masks) {

@@ -29,6 +29,7 @@
 // only when something has moved, and at about 30 frames a second unless it is being turned. If the
 // browser drops its WebGL context, the still picture comes back until the context is restored.
 import * as THREE from 'three';
+import { capOnTop, isChristmas, snowAtFoot } from './santaCap.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -570,6 +571,9 @@ export class Thinker {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.turn.add(this.mesh);
+    // at Christmas, a Santa hat on his head (src/scene/santaCap.js)
+    // and a drift of snow round his rock (the owner's call, 11 Dec)
+    if (isChristmas()) { this.cap = capOnTop(this.mesh); this.snow = snowAtFoot(this.mesh, foot); }
     // the floor's light and shadow are centred under the rock
     this._buildFloor(foot);
 
@@ -984,6 +988,7 @@ export class Thinker {
     if (this.url) releaseModel(this.url);
     this.material?.dispose();
     if (this.floor) for (const o of Object.values(this.floor)) { o.geometry.dispose(); o.material.dispose(); }
+    if (this.snow) { this.snow.geometry.dispose(); this.snow.material.dispose(); }
     this.poolTex?.dispose();
     this.envTarget?.dispose();
     this.renderer.dispose();

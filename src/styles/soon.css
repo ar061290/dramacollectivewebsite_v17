@@ -13,10 +13,8 @@
   transition: opacity var(--soon-fade) var(--ease-curtain);
 }
 .soon__stage.is-on canvas { opacity: 1; }
-.soon__copy, .soon__hint { z-index: 2; }
+.soon__copy { z-index: 2; }
 /* the hint only once there is a curtain to drag */
-.soon__hint { opacity: 0; transition: opacity var(--dur-slow) var(--ease-curtain) var(--soon-fade); }
-.soon__stage.is-on ~ .soon__hint { opacity: 1; }
 
 /* ---- The still: the house curtain drawn in CSS ----
    What the page shows before the live curtain has loaded, and wherever it does not run: the same
@@ -232,5 +230,4 @@
   .soon { --soon-fade: 250ms; }
   /* (layout.css collapses every transition; this one is a change of light, not of place) */
   .soon__stage canvas { transition-duration: var(--soon-fade) !important; }
-  .soon__hint { transition-delay: 0s; }
 }

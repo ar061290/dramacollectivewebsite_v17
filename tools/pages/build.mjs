@@ -180,14 +180,33 @@ const head = () => `${FIELD}<link rel="icon" href="./assets/brand/mark-gold-144.
   }
   </script>
   <script>
-    // theme before first paint: the saved choice, else the dark theatre
-    try { var t = localStorage.getItem('dc-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     // arriving through the curtain (src/site/transition.js): it starts closed and opens on this page
     try { if (sessionStorage.getItem('dc-veil') === '1') { sessionStorage.removeItem('dc-veil'); document.documentElement.classList.add('is-veiled'); } } catch (e) {}
     // the owner's trial switches for changes that would show (README: Trial switches): ?flags=a,b turns
     // them on in this browser, ?flags= turns them off; each is a class, flag-<name>, on <html>
     try { var fm = /[?&]flags=([^&#]*)/.exec(location.search), fl = fm ? decodeURIComponent(fm[1]) : (localStorage.getItem('dc-flags') || ''); if (fm) { if (fl) localStorage.setItem('dc-flags', fl); else localStorage.removeItem('dc-flags'); } fl.split(',').forEach(function (n) { if (/^[a-z0-9-]+$/.test(n)) document.documentElement.classList.add('flag-' + n); }); } catch (e) {}
     document.documentElement.classList.add('has-js');
+    // the season (README: Seasons), by the visitor's own date: Christmas from 1 to 25 December, the New
+    // Year from 26 December to 1 January, the usual theme the rest of the year, every year; on <html>
+    // as data-season before the first paint (src/season/). ?season=christmas, newyear or off previews
+    // one in this tab from here on; ?season=auto goes back to the date
+    try {
+      var sm = /[?&]season=([a-z]*)/.exec(location.search), sp = sm ? sm[1] : sessionStorage.getItem('dc-season');
+      if (sm) { if (sp && sp !== 'auto') sessionStorage.setItem('dc-season', sp); else { sessionStorage.removeItem('dc-season'); sp = ''; } }
+      var sd = new Date(), smo = sd.getMonth(), sda = sd.getDate();
+      var sn = sp ? (sp === 'off' ? '' : sp) : smo === 11 && sda <= 25 ? 'christmas' : (smo === 11 || (smo === 0 && sda === 1)) ? 'newyear' : '';
+      if (sn === 'christmas' || sn === 'newyear') document.documentElement.dataset.season = sn;
+    } catch (e) {}
+    // the theme before the first paint: ?theme=light or ?theme=dark in the address, for this tab from
+    // here on (?theme=auto forgets it), else the visitor's saved choice, else the dark theatre. At
+    // Christmas the switch is put away (christmas.css) and the saved choice waits for the season to end:
+    // the dark theatre, unless the address asks for light
+    try {
+      var tm = /[?&]theme=([a-z]*)/.exec(location.search), tq = tm ? tm[1] : sessionStorage.getItem('dc-theme-tab');
+      if (tm) { if (tq === 'light' || tq === 'dark') sessionStorage.setItem('dc-theme-tab', tq); else { sessionStorage.removeItem('dc-theme-tab'); tq = ''; } }
+      var t = tq || (document.documentElement.dataset.season === 'christmas' ? 'dark' : localStorage.getItem('dc-theme'));
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
     // the device's tier (README: Tiers), on <html> before the first paint so that styles can follow it too:
     // tier-phone on every touch screen (no hover, a coarse pointer); tier-lite as well on a device short of
     // memory or cores: a touch screen reading 4 GB or less (Chrome rounds down to a power of two: a 4-6 GB
@@ -407,16 +426,60 @@ ${cards}
 }
 
 // (`pad` is the indent of the markers the list is written between: its lines are indented under it)
+// Each card's "Send a message" opens the popup after the list (messageAsk, below), on that lead.
 function contacts(pad = '      ') {
-  return `<ul class="contact-cards" data-spot>
-${CONTACTS.map((c) => `${pad}  <li class="contact-card">
+  const cards = CONTACTS.map((c) => {
+    const first = c.name.split(/\s+/)[0];
+    return `${pad}  <li class="contact-card">
 ${pad}    <p class="eyebrow">${esc(c.role)}</p>
 ${pad}    <p class="contact-card__name">${esc(c.name)}</p>
 ${pad}    <a class="contact-card__email" href="mailto:${c.email}">${c.email.replace('@', '@<wbr>')}</a>
-${pad}    <button class="btn btn--secondary btn--sm contact-card__copy" type="button" data-copy="${c.email}">Copy address</button>
+${pad}    <button class="btn btn--secondary btn--sm contact-card__send" type="button" data-write="${c.email}" aria-label="Send ${esc(first)} a message">Send a message</button>
 ${pad}    <span class="contact-card__spark" data-spark aria-hidden="true"></span>
-${pad}  </li>`).join('\n')}
-${pad}</ul>`;
+${pad}  </li>`;
+  });
+  return `<ul class="contact-cards" data-spot>
+${cards.join('\n')}
+${pad}</ul>
+${pad}${messageAsk(pad)}`;
+}
+
+// "Send a message" (Contact us, Become a sponsor, Apply now: src/sections/contactMessage.js): the popup
+// that asks the subject, the message, the sender's name and how to reach them, and who it goes to (a
+// switch: one lead, the other, or both; opened on the lead whose button it was, or on both). It goes
+// by email (FormSubmit) to each one's address and, to Aadi, as a push to his phone too (the IA
+// tracker's ntfy.sh topic, content/ia.json).
+function messageAsk(pad = '') {
+  const { remind } = readIA();
+  const to = CONTACTS.map((c) => {
+    const first = c.name.split(/\s+/)[0];
+    const push = c.email === remind.email ? ` data-ntfy-topic="${esc(remind.ntfyTopic)}"` : '';
+    return `      <label class="msg-ask__opt"><input type="radio" name="to" value="${c.email}" data-person="${esc(first)}"${push}><span>${esc(first)}</span></label>`;
+  });
+  return `<dialog class="ia-ask msg-ask" data-msg-ask aria-labelledby="msg-ask-title">
+  <form class="ia-ask__inner" method="dialog" data-msg-form>
+    <h2 class="ia-ask__title" id="msg-ask-title" data-msg-title>Send a message</h2>
+    <fieldset class="msg-ask__to">
+      <legend class="msg-ask__label">To</legend>
+      <div class="msg-ask__switch">
+${to.join('\n')}
+      <label class="msg-ask__opt"><input type="radio" name="to" value="both"><span>Both</span></label>
+      <span class="msg-ask__knob" aria-hidden="true"></span>
+      </div>
+    </fieldset>
+    <label class="msg-ask__field"><span class="msg-ask__label">Subject</span><input class="ia-ask__input" name="subject" type="text" maxlength="120" required></label>
+    <label class="msg-ask__field"><span class="msg-ask__label">Message</span><textarea class="ia-ask__input msg-ask__text" name="message" rows="5" maxlength="4000" required></textarea></label>
+    <div class="msg-ask__pair">
+      <label class="msg-ask__field"><span class="msg-ask__label">Your name</span><input class="ia-ask__input" name="from" type="text" autocomplete="name" maxlength="60" required></label>
+      <label class="msg-ask__field"><span class="msg-ask__label">How to reach you</span><input class="ia-ask__input" name="reach" type="text" autocomplete="email" maxlength="120" placeholder="Email or phone" required></label>
+    </div>
+    <div class="ia-ask__actions">
+      <button class="btn btn--inverse" type="submit" data-msg-send>Send the message</button>
+      <button class="btn btn--ghost" type="button" data-msg-cancel>Cancel</button>
+    </div>
+  </form>
+</dialog>
+<div class="ia-toast" role="status" aria-live="polite" data-msg-toast></div>`.split('\n').map((l, i) => (i ? pad + l : l)).join('\n');
 }
 
 // ---- The publication: its banner and its reading pages ----
@@ -1471,6 +1534,7 @@ export async function build(only = []) {
     if (key === 'writers') out = fill(out, 'writers', writersMonths(), '      ');
     if (key === 'contact') out = fill(out, 'contacts', contacts('      '), '      ');
     if (key === 'sponsor') out = fill(out, 'contacts', contacts('        '), '        ');
+    if (key === 'apply') out = fill(out, 'message', messageAsk('    '), '    ');
     if (key === 'gallery') out = fill(out, 'gallery', gallery('    '), '    ');
     if (key === 'flash-plays') {
       const { side, bill } = flashPlays();

@@ -918,12 +918,15 @@ export class Earrings {
       clearcoatRoughness: FINISH.clearcoatRoughness,
     });
     if (src.normalScale) m.normalScale.copy(src.normalScale).multiplyScalar(FINISH.normal);
-    // where the map says metal, its roughness is brought down a little further
+    // where the map says metal, its roughness is brought down a little further; at Christmas
+    // (html[data-season="christmas"]) the metal is gold, its own light and shade kept
+    const gold = document.documentElement.dataset.season === 'christmas' ? 1 : 0;
     m.onBeforeCompile = (s) => {
       s.uniforms.uMetalGloss = this.metalGloss;
-      s.fragmentShader = `uniform float uMetalGloss;\n${s.fragmentShader}`.replace(
+      s.uniforms.uGold = { value: gold };
+      s.fragmentShader = `uniform float uMetalGloss;\nuniform float uGold;\n${s.fragmentShader}`.replace(
         '#include <metalnessmap_fragment>',
-        '#include <metalnessmap_fragment>\n\troughnessFactor *= mix(1.0, uMetalGloss, metalnessFactor);',
+        '#include <metalnessmap_fragment>\n\troughnessFactor *= mix(1.0, uMetalGloss, metalnessFactor);\n\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.76, 0.33) * (0.45 + 0.75 * dot(diffuseColor.rgb, vec3(0.3333))), uGold * metalnessFactor);',
       );
     };
     src.dispose();

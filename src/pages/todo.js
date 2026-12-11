@@ -227,6 +227,8 @@ bootPage(({ reduced }) => {
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
       if (!reduced) burst(x, y);
       document.dispatchEvent(new CustomEvent('dc:music-jump'));
+      // (at Christmas a present drops into the footer's snow, about under it: src/season/snow.js)
+      document.dispatchEvent(new CustomEvent('dc:task-done', { detail: { x } }));
       const line = cheerLine();
       showCheer(line, x, r.top, reduced);
       cheerLive.textContent = line;
@@ -450,6 +452,7 @@ function setupShower({ reduced }) {
   if (!button || reduced) return () => {};
   let running = 0;
   const shower = () => {
+    if (document.documentElement.dataset.season === 'christmas') return; // (snow instead: src/season/christmas.js)
     if (running > 1) return; // two at once at most, however fast the switch is pressed
     running++;
     const lite = document.documentElement.classList.contains('tier-lite');

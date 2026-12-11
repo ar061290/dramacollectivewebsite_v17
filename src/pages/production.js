@@ -126,6 +126,8 @@ function setupLamps(act, reduced) {
       if (d < best) { best = d; near = k; }
     });
     light(near);
+    // (the scroll's walk, told: at Christmas the lit lamp throws snow onto its word, src/season/christmas.js)
+    act.dispatchEvent(new CustomEvent('dc:lamps-walk', { detail: { lamp: lamps[near] } }));
   };
   // a mouse that moved in the last moment keeps the light; a finger gives it back as soon as the
   // page scrolls (its swipe is the scroll)

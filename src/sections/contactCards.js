@@ -1,12 +1,11 @@
 // The leads' contact cards, on Contact us and on Become a sponsor (the list is written into both
 // pages by tools/pages/build.mjs, between <!-- site:contacts --> markers): the follow-spot lights
-// them, each leans toward the pointer, and "Copy address" puts the email on the clipboard and a
-// spark goes off on the card.
+// them, each leans toward the pointer, and "Send a message" opens the popup that writes to that lead
+// (src/sections/contactMessage.js); a spark goes off on the card as it opens.
 import { followSpot } from '../site/spotlight.js';
 import { tilt } from '../site/tilt.js';
 import { loadLottie, freeze } from '../animations/lottie.js';
-
-const LABEL = 'Copy address';
+import { setupContactMessages } from './contactMessage.js';
 
 /**
  * @param {object} o
@@ -18,33 +17,20 @@ export function setupContactCards({ reduced }) {
   if (!list) return () => {};
   const cleanups = [];
   cleanups.push(followSpot(list, { reduced }).dispose);
+  cleanups.push(setupContactMessages());
   for (const card of list.querySelectorAll('.contact-card')) {
     cleanups.push(tilt(card, { reduced, max: 5 }));
-    const button = card.querySelector('[data-copy]');
+    const button = card.querySelector('[data-write]');
     if (!button) continue;
-    let spark = null, alive = true, t = 0;
+    let spark = null, alive = true;
     loadLottie(card.querySelector('[data-spark]'), 'spark').then((a) => {
       if (alive) spark = a; else a?.destroy();
     });
-    const onCopy = async () => {
-      let ok = false;
-      try { await navigator.clipboard.writeText(button.dataset.copy); ok = true; } catch { /* no clipboard: select the address instead */ }
-      if (!ok) {
-        const range = document.createRange();
-        range.selectNodeContents(card.querySelector('.contact-card__email'));
-        getSelection().removeAllRanges();
-        getSelection().addRange(range);
-      }
-      button.textContent = ok ? 'Copied' : 'Selected';
-      if (reduced) freeze(spark, 20); else spark?.goToAndPlay(0, true);
-      clearTimeout(t);
-      t = setTimeout(() => { button.textContent = LABEL; }, 1800);
-    };
-    button.addEventListener('click', onCopy);
+    const onWrite = () => { if (reduced) freeze(spark, 20); else spark?.goToAndPlay(0, true); };
+    button.addEventListener('click', onWrite);
     cleanups.push(() => {
       alive = false;
-      clearTimeout(t);
-      button.removeEventListener('click', onCopy);
+      button.removeEventListener('click', onWrite);
       spark?.destroy();
     });
   }

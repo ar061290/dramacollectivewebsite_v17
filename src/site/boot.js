@@ -89,8 +89,19 @@ async function start(setup) {
   const teardown = () => { while (cleanups.length) { try { cleanups.pop()?.(); } catch (err) { console.warn(err); } } };
   window.addEventListener('pagehide', (e) => { if (!e.persisted) teardown(); });
   const themeListeners = [];
+  // (arriving through the curtain: the season's piece may want to know, src/season/)
+  const arrivedVeiled = document.documentElement.classList.contains('is-veiled');
   const transitions = setupTransitions({ reduced });
   cleanups.push(transitions.dispose);
+  // the season (data-season, set by the head script for the visitor's date: src/season/): its code is
+  // fetched only then, at once, so its snow is over the curtain as it parts
+  // (at Christmas, a page arriving through the curtain keeps it closed while Santa goes by on it, and it
+  // parts once he has: src/season/santa.js)
+  const sleigh = document.documentElement.dataset.season === 'christmas' && arrivedVeiled && !reduced
+    ? import('../season/santa.js').then((m) => m.flyAcross()).catch(() => {}) : null;
+  if (document.documentElement.dataset.season === 'christmas') {
+    import('../season/christmas.js').then((m) => { cleanups.push(m.setupChristmas({ reduced, arrivedVeiled })); }).catch((err) => console.warn('Christmas could not start.', err));
+  }
 
   let sky = null;
   // pages hold their heavy work (three.js) until the curtain has parted, so it parts smoothly; the
@@ -146,7 +157,7 @@ async function start(setup) {
 
   // one frame for the page to settle, then the curtain parts
   await new Promise((r) => requestAnimationFrame(r));
-  await transitions.open();
+  await transitions.open(sleigh);
   mark('parted');
   window.dcUp = true;
   parted();

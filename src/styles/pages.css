@@ -615,15 +615,6 @@
 [data-theme="light"] .soon__copy .eyebrow { color: var(--plum-800); }
 [data-theme="light"] .soon__title { color: var(--plum-800); text-shadow: 0 2px 24px rgb(250 243 244 / .9); }
 [data-theme="light"] .soon__sorry { color: var(--plum-800); text-shadow: 0 2px 16px rgb(250 243 244 / .9); }
-[data-theme="light"] .soon__hint { color: var(--plum-800); }
-.soon__hint {
-  position: absolute;
-  right: var(--stage-gutter);
-  bottom: clamp(48px, 10vh, 104px);
-  margin: 0;
-  color: var(--plum-200);
-  pointer-events: none;
-}
 .soon-about { margin-top: var(--space-9); display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-7); align-items: end; }
 .soon-about p { margin-bottom: var(--space-4); }
 .soon-about__coda { font-family: var(--font-display); font-size: var(--size-display-m); line-height: var(--lh-title); color: var(--fg-strong); margin: 0; }
@@ -671,7 +662,7 @@
    (--metal-1..5), a streak of reflected light across it and a hot spot, both following the pointer
    (sponsor.js sets --mx, --my, --band, --spec; --streak, while a streak sweeps across a button;
    --gloss dulls the shine, for the buttons' stone) */
-.ticket__stub, .sponsor-contacts .contact-card__copy {
+.ticket__stub, .sponsor-contacts .contact-card__send {
   --mx: 18%; --my: 12%; --band: 30%; --spec: .45;
   position: relative;
   isolation: isolate;
@@ -682,7 +673,7 @@
 }
 /* the reflection: a soft streak across the grain, and the lamp's hot spot */
 .ticket__stub::before, .ticket__stub::after,
-.sponsor-contacts .contact-card__copy::before, .sponsor-contacts .contact-card__copy::after {
+.sponsor-contacts .contact-card__send::before, .sponsor-contacts .contact-card__send::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -690,10 +681,10 @@
   pointer-events: none;
   mix-blend-mode: screen;
 }
-.ticket__stub::before, .sponsor-contacts .contact-card__copy::before {
+.ticket__stub::before, .sponsor-contacts .contact-card__send::before {
   background: linear-gradient(105deg, rgb(255 255 255 / 0) calc(var(--band) - 22%), rgb(255 255 255 / calc(var(--streak, var(--spec)) * .55 * var(--gloss, 1))) var(--band), rgb(255 255 255 / 0) calc(var(--band) + 22%));
 }
-.ticket__stub::after, .sponsor-contacts .contact-card__copy::after {
+.ticket__stub::after, .sponsor-contacts .contact-card__send::after {
   background: radial-gradient(circle at var(--mx) var(--my), rgb(255 255 255 / calc(var(--spec) * .85 * var(--gloss, 1))) 0, rgb(255 250 235 / calc(var(--spec) * .3 * var(--gloss, 1))) 18%, rgb(255 255 255 / 0) 46%);
 }
 .ticket__metal { width: 14px; height: 14px; background: var(--metal-ink); clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); filter: drop-shadow(0 1px 0 rgb(255 255 255 / .5)); }
@@ -781,7 +772,6 @@
   .ticket__stub { border-right: 0; border-bottom: 2px dashed rgb(42 13 28 / .35); grid-template-columns: auto 1fr; align-items: center; height: var(--stub-h, 112px); }
   .ticket__stub .ticket__price { grid-column: 1 / -1; }
   .ticket input:checked + .ticket__body .ticket__stub { border-bottom-color: var(--border-gold); }
-  .soon__hint { left: var(--stage-gutter); right: auto; bottom: var(--space-5); }
   .soon__copy { bottom: calc(var(--space-5) + 40px); }
   .soon--notfound .soon__copy { right: var(--stage-gutter); }
   .soon__ways ul { gap: var(--space-2); }
@@ -812,7 +802,7 @@
 .contact-card__name { font-family: var(--font-display); font-size: var(--size-display-m); line-height: var(--lh-title); color: var(--fg-strong); margin: 0; }
 /* an address breaks only where build.mjs allows it (after its @), never inside the domain */
 .contact-card__email { font-size: var(--size-body-l); overflow-wrap: break-word; }
-.contact-card__copy { margin-top: var(--space-4); }
+.contact-card__send { margin-top: var(--space-4); }
 .contact-card__spark { position: absolute; right: var(--space-4); top: var(--space-4); width: 48px; height: 48px; pointer-events: none; }
 .contact-more { margin-top: var(--space-9); }
 .contact-more__links { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }

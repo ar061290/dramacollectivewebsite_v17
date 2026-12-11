@@ -60,7 +60,8 @@ export function setupTheme({ reduced, onChange, onSwitch }) {
   // `instant`: the canvases take the new look at once rather than easing into it (main.js, boot.js)
   const apply = (theme, instant) => {
     root.dataset.theme = theme;
-    try { localStorage.setItem(THEME_KEY, theme); } catch { /* private mode: the choice lasts this visit */ }
+    // (the switch's choice, kept; and the address's for this tab, ?theme=, let go: the switch has the say now)
+    try { localStorage.setItem(THEME_KEY, theme); sessionStorage.removeItem('dc-theme-tab'); } catch { /* private mode: the choice lasts this visit */ }
     sync();
     onChange?.(theme, { instant });
   };

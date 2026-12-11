@@ -24,6 +24,7 @@
 // only when something has moved (every frame while the view is moving, else at most 30 a second).
 // If the browser drops its WebGL context, the still picture comes back until the context returns.
 import * as THREE from 'three';
+import { capOnTop, isChristmas } from './santaCap.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -395,7 +396,9 @@ export class WriterStatue {
     this.container = container;
     this.model = model;
     this.measures = measures;
-    this.coverUrl = cover;
+    // (at Christmas, the same cover with snow on its top edge: tools/season/bake-cover-snow.py; the picture
+    // laid over it on the writers' page is swapped for the same one, src/season/christmas.js)
+    this.coverUrl = cover === COVER && isChristmas() ? new URL('xmas/cover-october-2026.webp', document.baseURI).href : cover;
     this.reduced = reduced;
     this.theme = theme in STAGE ? theme : 'dark';
     this.onDraw = onDraw;
@@ -707,6 +710,15 @@ export class WriterStatue {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.turn.add(this.mesh);
+    // at Christmas, a Santa hat on his head (src/scene/santaCap.js)
+    // (her pen is held higher than her head: the hat goes on the head behind the masks she wears, found
+    // from the masks' box in the model's measures, its top and a little behind its middle)
+    if (isChristmas()) {
+      const mk = this.measures?.masks?.box;
+      this.cap = mk
+        ? capOnTop(this.mesh, { at: [(mk.min[0] + mk.max[0]) / 2, mk.max[1], (mk.min[2] + mk.max[2]) / 2 - 0.03], near: 0.17, size: 0.95, rotation: [-0.2, 0.3, -0.12] })
+        : capOnTop(this.mesh, { axis: 0.12 });
+    }
     this._buildFloor();
 
     this._resize();

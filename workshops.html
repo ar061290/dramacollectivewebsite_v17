@@ -34,14 +34,33 @@
   }
   </script>
   <script>
-    // theme before first paint: the saved choice, else the dark theatre
-    try { var t = localStorage.getItem('dc-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
     // arriving through the curtain (src/site/transition.js): it starts closed and opens on this page
     try { if (sessionStorage.getItem('dc-veil') === '1') { sessionStorage.removeItem('dc-veil'); document.documentElement.classList.add('is-veiled'); } } catch (e) {}
     // the owner's trial switches for changes that would show (README: Trial switches): ?flags=a,b turns
     // them on in this browser, ?flags= turns them off; each is a class, flag-<name>, on <html>
     try { var fm = /[?&]flags=([^&#]*)/.exec(location.search), fl = fm ? decodeURIComponent(fm[1]) : (localStorage.getItem('dc-flags') || ''); if (fm) { if (fl) localStorage.setItem('dc-flags', fl); else localStorage.removeItem('dc-flags'); } fl.split(',').forEach(function (n) { if (/^[a-z0-9-]+$/.test(n)) document.documentElement.classList.add('flag-' + n); }); } catch (e) {}
     document.documentElement.classList.add('has-js');
+    // the season (README: Seasons), by the visitor's own date: Christmas from 1 to 25 December, the New
+    // Year from 26 December to 1 January, the usual theme the rest of the year, every year; on <html>
+    // as data-season before the first paint (src/season/). ?season=christmas, newyear or off previews
+    // one in this tab from here on; ?season=auto goes back to the date
+    try {
+      var sm = /[?&]season=([a-z]*)/.exec(location.search), sp = sm ? sm[1] : sessionStorage.getItem('dc-season');
+      if (sm) { if (sp && sp !== 'auto') sessionStorage.setItem('dc-season', sp); else { sessionStorage.removeItem('dc-season'); sp = ''; } }
+      var sd = new Date(), smo = sd.getMonth(), sda = sd.getDate();
+      var sn = sp ? (sp === 'off' ? '' : sp) : smo === 11 && sda <= 25 ? 'christmas' : (smo === 11 || (smo === 0 && sda === 1)) ? 'newyear' : '';
+      if (sn === 'christmas' || sn === 'newyear') document.documentElement.dataset.season = sn;
+    } catch (e) {}
+    // the theme before the first paint: ?theme=light or ?theme=dark in the address, for this tab from
+    // here on (?theme=auto forgets it), else the visitor's saved choice, else the dark theatre. At
+    // Christmas the switch is put away (christmas.css) and the saved choice waits for the season to end:
+    // the dark theatre, unless the address asks for light
+    try {
+      var tm = /[?&]theme=([a-z]*)/.exec(location.search), tq = tm ? tm[1] : sessionStorage.getItem('dc-theme-tab');
+      if (tm) { if (tq === 'light' || tq === 'dark') sessionStorage.setItem('dc-theme-tab', tq); else { sessionStorage.removeItem('dc-theme-tab'); tq = ''; } }
+      var t = tq || (document.documentElement.dataset.season === 'christmas' ? 'dark' : localStorage.getItem('dc-theme'));
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
     // the device's tier (README: Tiers), on <html> before the first paint so that styles can follow it too:
     // tier-phone on every touch screen (no hover, a coarse pointer); tier-lite as well on a device short of
     // memory or cores: a touch screen reading 4 GB or less (Chrome rounds down to a power of two: a 4-6 GB
@@ -165,7 +184,6 @@
         <h1 class="soon__title" id="soon-title">Workshops</h1>
         <span class="rule" aria-hidden="true"></span>
       </div>
-      <p class="eyebrow soon__hint" data-curtain-hint aria-hidden="true">Drag across the curtain</p>
     </section>
 
     <section class="soon-about" aria-labelledby="about-title">

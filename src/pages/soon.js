@@ -31,9 +31,6 @@ bootPage(({ reduced, onTheme, opened, sky }) => {
     if (covers) sky.stop(); else sky.start();
   }, { threshold: [0, 0.98, 1] }) : null;
   io?.observe(host);
-  const hint = document.querySelector('[data-curtain-hint]');
-  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
-  if (hint) hint.textContent = fine ? 'Drag across the curtain' : 'Swipe across the curtain';
 
   let stage = null;
   let gone = false;
@@ -54,7 +51,6 @@ bootPage(({ reduced, onTheme, opened, sky }) => {
         // once it covers the still, the still's sign is put away (pages.css: .is-live)
         const show = () => {
           host.classList.add('is-on');
-          if (hint) hint.hidden = false;
           clearTimeout(settle);
           settle = setTimeout(() => { if (!gone && !stage.lost) host.classList.add('is-live'); }, fadeTime(stage.renderer.domElement) + 60);
         };
@@ -65,7 +61,6 @@ bootPage(({ reduced, onTheme, opened, sky }) => {
         stage.onLost = () => {
           clearTimeout(settle);
           host.classList.remove('is-on', 'is-live');
-          if (hint) hint.hidden = true;
         };
         stage.onRestored = () => { if (!gone) show(); };
       })
@@ -74,10 +69,7 @@ bootPage(({ reduced, onTheme, opened, sky }) => {
         host.classList.remove('is-on', 'is-live');
         stage?.dispose();
         stage = null;
-        if (hint) hint.hidden = true;
       });
-  } else if (hint) {
-    hint.hidden = true;
   }
 
   return () => { gone = true; clearTimeout(settle); io?.disconnect(); if (covered) sky?.start(); stage?.dispose(); };

@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { bootPage } from '../site/boot.js';
 import { followSpot, falloff } from '../site/spotlight.js';
 import { embedFillout } from '../site/fillout.js';
+import { setupContactMessages } from '../sections/contactMessage.js';
 
 bootPage(({ reduced, opened }) => {
   const cleanups = [];
@@ -54,6 +55,8 @@ bootPage(({ reduced, opened }) => {
   // the form
   const host = document.querySelector('[data-fillout-id]');
   cleanups.push(embedFillout(host, { opened, title: 'CHIREC Drama Collective Application' }));
+  // ("Send a message" beside the form: the popup that writes to the leads)
+  cleanups.push(setupContactMessages());
 
   return () => cleanups.forEach((c) => c());
 });

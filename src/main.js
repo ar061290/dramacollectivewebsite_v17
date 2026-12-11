@@ -70,9 +70,18 @@ async function boot() {
   const blackType = document.querySelector('[data-countdown]') ? document.fonts.load('900 1em Lato').catch(() => {}) : null;
   cleanups.push(setupField());
   // arriving through the curtain from another page: part it now, onto the loader
+  const arrivedVeiled = document.documentElement.classList.contains('is-veiled');
+  // the season (data-season, set by the head script for the visitor's date: src/season/): its code is
+  // fetched only then
+  // (at Christmas, the curtain stays closed while Santa goes by on it: src/season/santa.js)
+  const sleigh = document.documentElement.dataset.season === 'christmas' && arrivedVeiled && !reduced
+    ? import('./season/santa.js').then((m) => m.flyAcross()).catch(() => {}) : null;
+  if (document.documentElement.dataset.season === 'christmas') {
+    import('./season/christmas.js').then((m) => { cleanups.push(m.setupChristmas({ reduced, arrivedVeiled })); }).catch((err) => console.warn('Christmas could not start.', err));
+  }
   const transitions = setupTransitions({ reduced });
   cleanups.push(transitions.dispose);
-  transitions.open();
+  transitions.open(sleigh);
   // one frame for the loader to be painted before the rest of the start-up (the sky, the WebGL probe and
   // the stage's import took the page's thread for a tenth of a second before the first frame could be
   // painted); in a background tab, where no frame comes, it goes on after a tenth of a second

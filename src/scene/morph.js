@@ -143,10 +143,23 @@ const VERTEX_HEAD = /* glsl */`
   uniform float uLift;
   varying float vMorph;
   uniform float uFlatZ; // the front face's depth (logo space): the relief sinks into it
+  uniform float uFlow; // the clock (seconds), for the flow
+  uniform float uFlowAmp; // how far the flow carries a piece on toward the logo (0: none)
   ${FLAT_HEAD}
   float morphS() {
     float s = clamp((uMorph - aParams.x) / aParams.y, 0.0, 1.0);
-    return s * s * (3.0 - 2.0 * s);
+    s = s * s * (3.0 - 2.0 * s);
+    // the flow: while the scroll stands still, the robes' pieces on their way go on streaming. Each
+    // piece already in flight is carried on along its own path toward its place in the logo and eased
+    // back to where the scroll left it, in a slow wave that runs through the stream in the order the
+    // pieces set off, so it reads as one current flowing into the logo. A piece in its place, or not
+    // yet off the statue, does not move: the logo and the statue hold still. (Its normal follows too.)
+    if (uFlowAmp > 0.0 && aPart < 0.5) {
+      float h = fract(sin(dot(aParams, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      float w = 0.5 - 0.5 * cos(uFlow * 1.15 - aParams.x * 60.0 + h * 2.2);
+      s += (1.0 - s) * uFlowAmp * w * w * smoothstep(0.02, 0.16, s);
+    }
+    return s;
   }
   vec3 swirl(vec3 v, float a) {
     float c = cos(a), s = sin(a);
@@ -235,6 +248,8 @@ export function assembleMorph(r, { material: statueMaterial, space, center, rele
     uStone: { value: new THREE.Color(0xd8d3ca) }, // set by the stage: the statue's average stone colour
     uShowParts: { value: 0 }, // ?debug: tint each part (mask gold, hand green, face blue, body grey)
     uFlatZ: { value: center.z }, // set by the stage, from the logo's flat outline
+    uFlow: { value: 0 }, // set by the stage: its clock
+    uFlowAmp: { value: 0 }, // set by the stage: on through the morph, unless motion is reduced
     ...flatUniforms(),
   };
 

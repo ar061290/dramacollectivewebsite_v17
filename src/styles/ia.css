@@ -138,3 +138,25 @@
   .ia-col { padding: 20px 18px 22px; }
   .ia-col__name { font-size: 26px; }
 }
+
+/* the leads' "Send a message" (Contact us, Become a sponsor: src/sections/contactMessage.js), in the
+   same popup: its fields each under its name, the message a few lines tall, the name and the way to
+   reach side by side where there is room */
+.msg-ask__field { display: block; margin-top: 14px; }
+.msg-ask__field:first-of-type { margin-top: 0; }
+.msg-ask__label { display: block; margin-bottom: 6px; font-family: var(--font-ui); font-size: 12px; font-weight: var(--weight-bold); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-muted); }
+.msg-ask .ia-ask__input { height: 46px; font-size: 16px; }
+.msg-ask .msg-ask__text { height: auto; min-height: 120px; padding: 12px 16px; resize: vertical; line-height: 1.45; }
+.msg-ask__pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.msg-ask__pair .msg-ask__field:first-of-type { margin-top: 14px; }
+@media (max-width: 520px) { .msg-ask__pair { grid-template-columns: minmax(0, 1fr); } .msg-ask .ia-ask__inner { padding: 28px 20px 22px; } }
+/* who it goes to: a switch of three (one lead, the other, both), the knob sliding under the one chosen */
+.msg-ask__to { min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
+.msg-ask__switch { --n: 3; --at: 0; position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); height: 44px; border: 1px solid var(--fg-muted); }
+.msg-ask__opt { position: relative; z-index: 1; display: grid; place-items: center; font-family: var(--font-ui); font-size: 13px; font-weight: var(--weight-bold); letter-spacing: .12em; text-transform: uppercase; color: var(--fg); cursor: pointer; transition: color .25s ease; }
+.msg-ask__opt input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.msg-ask__opt:has(input:checked) { color: var(--btn-fg); }
+.msg-ask__opt:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: -5px; }
+.msg-ask__knob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n)); background: var(--btn-bg); transform: translateX(calc(var(--at) * 100%)); transition: transform .3s var(--ease-curtain, ease); }
+@media (prefers-reduced-motion: reduce) { .msg-ask__knob, .msg-ask__opt { transition: none; } }
+.apply-form__write { margin-top: var(--space-3); }

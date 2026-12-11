@@ -9,6 +9,8 @@
 // footer mark's colours and sheds the bevel's flare (setColors, setOutline), so it hands over to it
 // unseen.
 
+import { logoCapGroup } from './logoCap.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 
 export class VectorLogo {
@@ -17,8 +19,9 @@ export class VectorLogo {
    * @param {object} o
    * @param {Element} o.after  inserted right after this element (the WebGL layer)
    * @param {number} o.outline the 3D bevel's outward flare, SVG units: the vector is stroked by it
+   * @param {boolean} [o.cap] Christmas: the logo's Santa hat, drawn flat where the 3D one sat (src/scene/logoCap.js)
    */
-  constructor(svgText, { after, outline = 0 }) {
+  constructor(svgText, { after, outline = 0, cap = false }) {
     const src = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
     const [, , w, h] = (src.getAttribute('viewBox') || '0 0 1230 1230').split(/[\s,]+/).map(Number);
     this.size = { w, h };
@@ -61,6 +64,11 @@ export class VectorLogo {
     const at = (x, y) => (inv ? { x: inv.a * x + inv.c * y + inv.e, y: inv.b * x + inv.d * y + inv.f } : { x, y });
     const top = at(w / 2, 0), foot = at(w / 2, h);
     for (const [k, v] of Object.entries({ gradientUnits: 'userSpaceOnUse', x1: top.x, y1: top.y, x2: foot.x, y2: foot.y })) grad.setAttribute(k, v);
+    if (cap) {
+      // (above the mark; it keeps its own colours as the mark takes on the footer's; it pokes out of the box)
+      svg.insertAdjacentHTML('beforeend', logoCapGroup());
+      svg.style.overflow = 'visible';
+    }
     this.el = svg;
     this.setColors('#99958c', '#77736b');
     this.setOpacity(0);

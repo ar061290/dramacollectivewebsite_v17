@@ -3,7 +3,7 @@
 // the long form scrolls by. Then three tiers as tickets (Standing ovation, Headliner, Spotlight), each
 // stub struck in its metal (gold, silver, bronze) and catching the pointer's light; beside them, for
 // questions, the President's and Executive President's cards, the same as on Contact us
-// (src/sections/contactCards.js). Their "Copy address" buttons are struck in metal too, and follow the
+// (src/sections/contactCards.js). Their "Send a message" buttons are struck in metal too, and follow the
 // tickets: stone at rest, the metal of the ticket pointed at or focused, else the metal of the one
 // chosen. Choosing one (click, tap, or the arrow keys: they are radio buttons) strikes the buttons in
 // its metal with a streak of light sweeping across them once, and a spark goes off on the ticket.
@@ -18,7 +18,7 @@ bootPage(({ reduced, opened }) => {
   const cleanups = [];
   const tickets = [...document.querySelectorAll('.ticket')];
   const contacts = document.querySelector('.sponsor-contacts');
-  const buttons = [...(contacts?.querySelectorAll('.contact-card__copy') ?? [])];
+  const buttons = [...(contacts?.querySelectorAll('.contact-card__send') ?? [])];
 
   const metal = metalLight({ reduced });
   cleanups.push(metal.dispose);
@@ -122,7 +122,7 @@ bootPage(({ reduced, opened }) => {
 
 /**
  * Struck metal catches the light of the pointer: the tickets' stubs and, beside them, the cards'
- * "Copy address" buttons. A hot spot where it points and a streak across the brushed grain that
+ * "Send a message" buttons. A hot spot where it points and a streak across the brushed grain that
  * slides with it, brighter the closer it is (the pointer is a lamp held over the page). On touch the
  * finger is the lamp while it is down; at rest a soft light falls from the top left.
  * `sweep(pieces)` draws a bright streak once across the given pieces, from their left edge to their
@@ -130,7 +130,7 @@ bootPage(({ reduced, opened }) => {
  * @returns {{ sweep: (pieces: HTMLElement[]) => void, dispose: () => void }}
  */
 function metalLight({ reduced }) {
-  const pieces = [...document.querySelectorAll('.ticket__stub, .sponsor-contacts .contact-card__copy')];
+  const pieces = [...document.querySelectorAll('.ticket__stub, .sponsor-contacts .contact-card__send')];
   if (!pieces.length) return { sweep() {}, dispose() {} };
   const REACH = 520; // px: how far the lamp's light carries
   const SWEEP = 900; // ms: a streak's way across

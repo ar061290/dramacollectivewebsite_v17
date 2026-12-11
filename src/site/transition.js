@@ -20,8 +20,9 @@ export function setupTransitions({ reduced }) {
   root.classList.remove('is-veiled');
   if (veiled) gsap.set('.veil', { pointerEvents: 'auto' });
 
-  /** Part the curtain (called by the page once it is ready to be seen). */
-  const open = () => new Promise((resolve) => {
+  /** Part the curtain (called by the page once it is ready to be seen; held, if asked, until `hold`
+   * settles, or 4 s: Santa going by on it at Christmas). */
+  const open = (hold) => Promise.race([Promise.resolve(hold).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]).then(() => new Promise((resolve) => {
     if (!veiled || reduced) {
       gsap.set(halves, { xPercent: away });
       gsap.set('.veil', { pointerEvents: 'none' });
@@ -35,7 +36,7 @@ export function setupTransitions({ reduced }) {
       force3D: true,
       onComplete: () => { gsap.set('.veil', { pointerEvents: 'none' }); resolve(); },
     });
-  });
+  }));
 
   const internal = (a) => {
     if (!a || a.hasAttribute('download')) return null;
