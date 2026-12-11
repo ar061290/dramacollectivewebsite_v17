@@ -67,8 +67,8 @@ const noop = { drop() {}, cleanup() {} };
  */
 export function setupEarrings({ reduced, opened }) {
   // (at Christmas the theme switch is put away for the season, christmas.css: the earring hangs from the
-  // music button instead, coming down each time it is pressed, the moon for the dark theatre or the sun
-  // for a page lit by the address, ?theme=light)
+  // music button instead, coming down each time it is pressed: the moon as the music starts, the sun as
+  // it is paused (the owner's call, 11 Dec); lit for the page's theme as ever)
   const season = document.documentElement.dataset.season === 'christmas';
   const button = document.querySelector(season ? '[data-music-toggle]' : '[data-theme-toggle]');
   if (!button) return noop;
@@ -453,22 +453,29 @@ export function setupEarrings({ reduced, opened }) {
   root.addEventListener('pointerleave', onLeave);
   wide.addEventListener('change', onWide);
 
-  // (Christmas: the music button's press brings the page's theme's earring down)
-  const onMusic = () => drop(root.dataset.theme === 'light' ? 'light' : 'dark');
+  // (Christmas: the music button's press brings the moon down if it has just started the music, the sun
+  // if it has just paused it; read once the button's own click has been handled, src/ui/music.js: on,
+  // or waiting for the browser to let it start, is playing)
+  const playing = () => button.getAttribute('aria-pressed') === 'true' || button.classList.contains('is-blocked');
+  const onMusic = () => setTimeout(() => {
+    const on = playing(), theme = root.dataset.theme === 'light' ? 'light' : 'dark';
+    bring(on ? 'moon' : 'sun', theme, () => playing() === on && root.dataset.theme === theme);
+  }, 0);
   if (season) button.addEventListener('click', onMusic);
 
   /** The theme has just been switched by the visitor (src/ui/theme.js): bring its earring down. */
-  const drop = (theme) => {
+  const drop = (theme) => bring(theme === 'light' ? 'sun' : 'moon', theme, () => root.dataset.theme === theme);
+  /** Bring `name`'s earring down, lit for `theme`; if the scene must be made first, only if `still()` holds then. */
+  const bring = (name, theme, still) => {
     if (off || gone || !wide.matches) return;
-    const name = theme === 'light' ? 'sun' : 'moon';
     if (scene) { show(name, theme); return; }
     const at = performance.now();
     asked = { name, theme, at };
     const p = load();
     p?.then((made) => {
-      // only the latest switch, only while its theme is still the page's, only if it is still soon
-      // after it, and only on a wide screen
-      if (!made || asked?.at !== at || root.dataset.theme !== theme || performance.now() - at > (onIntentOnly() ? LATE_ON_INTENT : LATE) || !wide.matches) return;
+      // only the latest press, only while what it asked for still holds (the theme still the page's;
+      // the music still as it left it), only if it is still soon after it, and only on a wide screen
+      if (!made || asked?.at !== at || !still() || performance.now() - at > (onIntentOnly() ? LATE_ON_INTENT : LATE) || !wide.matches) return;
       asked = null;
       show(name, theme);
     });
