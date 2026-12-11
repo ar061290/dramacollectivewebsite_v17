@@ -240,6 +240,26 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     wbox.before(line);
     cleanups.push(setupSnowGround([line], { ...kit, gifts: lite ? 1 : 2, ends: 0.26, sets: 2, pointer: { add: (h) => pointer.add(h, 21) } }), () => line.remove());
   }
+  // the production's Event details and its stage planner's door: a strip of snow along the top of each,
+  // a snowman's makings and presents in it (the owner's call, 11 Dec). The door clips what is in it and
+  // stands in a grid: each strip is on a line laid over the box's top from outside it (out of the
+  // grid's flow), kept to the box as the page reflows
+  for (const box of document.querySelectorAll('main .act.event, main .planner-door')) {
+    const host = box.parentElement, was = host.style.position;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const line = document.createElement('div');
+    line.className = 'xmas-top-line';
+    line.setAttribute('aria-hidden', 'true');
+    box.before(line);
+    const fit = () => Object.assign(line.style, { left: `${box.offsetLeft}px`, top: `${box.offsetTop}px`, width: `${box.offsetWidth}px` });
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    ro.observe(host);
+    // (two presents on each: a strip gives a narrow line fewer, by its width, so the door's narrower line asks for more)
+    const gifts = lite ? 1 : box.offsetWidth < 900 ? 4 : 2;
+    cleanups.push(setupSnowGround([line], { ...kit, gifts, pointer: { add: (h) => pointer.add(h, 21) } }), () => { ro.disconnect(); line.remove(); host.style.position = was; });
+  }
   const allPieces = document.querySelector('.pub-pieces__all');
   if (allPieces) {
     cleanups.push(setupSnowGround([allPieces], { ...kit, empty: true, bare: true, pointer: { add: (h) => pointer.add(h, 21) } }));
