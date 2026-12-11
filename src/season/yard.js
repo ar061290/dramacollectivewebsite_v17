@@ -174,7 +174,10 @@ export function carry(yard, grab, lx, ly) {
     },
     up() {
       if (!a) return;
-      // (thrown: as fast as the hand was going at the end, a little less)
+      // (thrown: as fast as the hand was going at the end, a little less; only its last moves count, so a
+      // hand that stopped before letting go throws nothing)
+      const now = performance.now();
+      hist = hist.filter((h) => now - h[2] <= 100);
       if (hist.length > 1) {
         const [x0, y0, t0] = hist[0], [x1, y1, t1] = hist[hist.length - 1], dt = Math.max(16, t1 - t0) / (1000 / 60);
         a.vx = Math.max(-24, Math.min(24, ((x1 - x0) / dt) * 0.8));

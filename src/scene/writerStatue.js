@@ -949,11 +949,12 @@ export class WriterStatue {
 
   // ---- frames ----
 
-  _resize() {
+  /** @param {boolean} [redraw] the canvas's buffer was sized anew (its pixel ratio changed), so emptied: drawn again even at its size */
+  _resize(redraw = false) {
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.rect = null;
-    if (this.size && this.size.w === w && this.size.h === h) return; // the observer's first call, at the size already set: nothing to redo
+    if (!redraw && this.size && this.size.w === w && this.size.h === h) return; // the observer's first call, at the size already set: nothing to redo
     this.size = { w, h };
     this.renderer.setSize(w, h, false);
     this.renderer.getDrawingBufferSize(this.canvasSize.value);
@@ -1111,7 +1112,9 @@ export class WriterStatue {
     const ratio = sharp ? Math.max(res.base, Math.min(devicePixelRatio, 3)) : low ? res.base * LOW : res.base;
     if (ratio !== this.renderer.getPixelRatio()) {
       this.renderer.setPixelRatio(ratio);
-      this._resize();
+      // (which empties the canvas: had it waited for a wake, the statue was gone from the screen until the
+      // pointer or the page next moved, as the view came to rest after a slow scroll)
+      this._resize(true);
     }
   }
 

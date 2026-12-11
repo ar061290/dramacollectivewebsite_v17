@@ -325,12 +325,8 @@ html[data-season="christmas"] [data-theme-toggle] { display: none !important; }
 
 /* a headshot's hat let out of the frame (src/season/photos.js): over the frame, beside it, not clipped */
 .xmas-photo--out { overflow: visible; z-index: 2; }
-/* on the Core team's cards (and the writers', the same cards) the hat is stone with the photo until the spot
-   finds them, and takes its colour with it: the photo's stone tint (pages.css, a colour layer the tone of the
-   statue) cannot reach a hat that rises past the frame, so the hat is toned to match by a filter */
-.member__photo + .xmas-photo--out { filter: grayscale(1) sepia(.3); transition: filter var(--dur-slow) var(--ease-curtain); }
-:is(.member.is-lit, .member__card:focus-visible) .member__photo + .xmas-photo--out { filter: grayscale(0) sepia(0); }
-@media (prefers-reduced-motion: reduce) { .member__photo + .xmas-photo--out { filter: none; } }
+/* (on the Core team's cards, and the writers', the hat keeps its red on a photo still in its stone tint,
+   not toned with it: the owner's call, 11 Dec) */
 
 /* ---- the Core team (src/season/team.js, src/season/gnome.js) ---- */
 /* the film's top edge, outside its window: the snow along it, the heaps of presents at its ends, the gnome
@@ -362,6 +358,12 @@ html[data-season="christmas"] [data-theme-toggle] { display: none !important; }
 }
 .xmas-gnome svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 4px 6px rgb(0 0 0 / .4)); }
 .xmas-gnome.is-away { transform: translateY(140%); opacity: 0; visibility: hidden; pointer-events: none; transition: transform .4s ease-in, opacity .3s, visibility 0s .4s; }
+/* where he would hide a name in the grid: ducked out of sight but the tip of his hat, his line gone; his
+   box stays where he stands, and lets a tap through to the card under it (src/season/gnome.js) */
+.xmas-gnome svg { transition: translate .35s ease; }
+.xmas-gnome.is-ducked { pointer-events: none; }
+.xmas-gnome.is-ducked svg { translate: 0 calc(100% + max(12px, env(safe-area-inset-bottom)) - 10px); }
+.xmas-gnome.is-ducked .xmas-gnome__say { opacity: 0; transform: scale(.6); }
 .xmas-gnome.is-aiming { cursor: grabbing; }
 .xmas-gnome.is-aiming .xmas-gnome__band { opacity: 0; }
 .xmas-gnome:focus-visible { outline: 2px solid var(--gold-500); outline-offset: 4px; border-radius: 10px; }
@@ -380,7 +382,7 @@ html[data-season="christmas"] [data-theme-toggle] { display: none !important; }
   box-shadow: 0 3px 10px rgb(0 0 0 / .3), inset 0 0 0 1.5px rgb(200 16 46 / .55);
   pointer-events: none;
   transform-origin: 0 100%;
-  transition: opacity .3s, transform .3s cubic-bezier(.3, 1.4, .5, 1);
+  transition: opacity .3s, transform .3s cubic-bezier(.3, 1.4, .5, 1), translate .35s ease;
 }
 .xmas-gnome__say::after { content: ""; position: absolute; left: 6px; top: 100%; border: 7px solid transparent; border-top-color: #fffdf6; border-left-width: 0; }
 .xmas-throw { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; }
@@ -388,7 +390,7 @@ html[data-season="christmas"] [data-theme-toggle] { display: none !important; }
   .xmas-gnome { width: 64px; height: 85px; }
   .xmas-gnome__say { font-size: 12px; max-width: 140px; padding: 6px 9px 7px; }
 }
-@media (prefers-reduced-motion: reduce) { .xmas-gnome { transition: opacity .2s, visibility 0s; } }
+@media (prefers-reduced-motion: reduce) { .xmas-gnome { transition: opacity .2s, visibility 0s; } .xmas-gnome svg { transition: none; } }
 /* on the Core team's page: in a rail standing on the film's snow line (its feet a little in the snow) and
    reaching up past the grid; in it he is held to the foot of the screen until the line comes up to him */
 .xmas-gnome-rail { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: -4px; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; z-index: 7; }

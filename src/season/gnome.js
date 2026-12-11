@@ -176,6 +176,7 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
     mode = m;
     if (m !== 'away') speak(HELLO, 5000);
     gnome.classList.toggle('is-away', m === 'away');
+    duckSoon();
   };
   const pick = () => setMode(onReel || onGrid ? 'here' : 'away');
   const gridsOn = new Set();
@@ -205,9 +206,43 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
     ro = new ResizeObserver(measure);
     ro.observe(document.body);
   }
-  const onResize = () => { if (canvas.width) sizeCanvas(); };
+  // (where he would stand over a name in the grid, as on a phone's narrow screen, where he stands over its
+  // left column: he ducks down out of sight but for the tip of his hat, his line gone, until the page is
+  // scrolled to where he hides none, or he is reached by the keyboard; the owner's call, 11 Dec. Looked
+  // at once the scrolling stops, not as it goes)
+  const names = [...document.querySelectorAll('.team-grid .member__name, .team-grid .member__role')];
+  let ducked = false, duckTimer = 0;
+  const duck = () => {
+    let over = false;
+    if (mode === 'here' && !aiming && !flight && document.activeElement !== gnome) {
+      // (his box stays where he stands as he ducks, only his drawing and his line go down; his line by its
+      // own box in his, not as drawn, shrunk away while he is ducked)
+      const g = gnome.getBoundingClientRect(), sl = g.left + say.offsetLeft, st = g.top + say.offsetTop;
+      const boxes = [[g.left, g.top, g.right, g.bottom], [sl, st, sl + say.offsetWidth, st + say.offsetHeight]];
+      for (const el of names) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom < st || r.top > innerHeight) continue;
+        if (boxes.some(([l, t, rr, b]) => r.left < rr && r.right > l && r.top < b && r.bottom > t)) { over = true; break; }
+      }
+    }
+    if (over !== ducked) { ducked = over; gnome.classList.toggle('is-ducked', over); }
+  };
+  function duckSoon() { clearTimeout(duckTimer); duckTimer = setTimeout(duck, 160); }
+  // (taken hold of, or throwing, he is up at once, for his slingshot to be where it is drawn)
+  const rise = () => {
+    if (!ducked) return;
+    ducked = false;
+    const drawn = [gnome.querySelector('svg'), say];
+    for (const el of drawn) el.style.transition = 'none';
+    gnome.classList.remove('is-ducked');
+    requestAnimationFrame(() => { for (const el of drawn) el.style.transition = ''; });
+  };
+  addEventListener('scroll', duckSoon, { passive: true });
+  gnome.addEventListener('focus', rise);
+  gnome.addEventListener('blur', duckSoon);
+  const onResize = () => { if (canvas.width) sizeCanvas(); duckSoon(); };
   addEventListener('resize', onResize);
-  cleanups.push(() => { ioGrid.disconnect(); ioReel?.disconnect(); ro?.disconnect(); rail?.remove(); removeEventListener('resize', onResize); clearTimeout(sayTimer); });
+  cleanups.push(() => { ioGrid.disconnect(); ioReel?.disconnect(); ro?.disconnect(); rail?.remove(); removeEventListener('resize', onResize); removeEventListener('scroll', duckSoon); clearTimeout(sayTimer); clearTimeout(duckTimer); });
 
   // ---- the throw: a canvas over the page while aiming, flying or bursting
   const canvas = document.createElement('canvas');
@@ -295,7 +330,7 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
       flight.t += reduced ? T : dt;
       const t = Math.min(T, flight.t);
       const x = flight.ax + flight.vx * t, y = flight.ay + flight.vy * t + 0.5 * G * t * t;
-      if (flight.t >= T) { const f = flight; flight = null; land(f.lx, f.ly); }
+      if (flight.t >= T) { const f = flight; flight = null; land(f.lx, f.ly); duckSoon(); }
       else ball(x, y, BALL * (1 - 0.4 * (t / T)));
     }
     for (let i = bits.length - 1; i >= 0; i--) {
@@ -350,6 +385,7 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
     speak(img ? 'Missed them! Again?' : 'Missed! Try again?');
   };
   const throwTo = (lx, ly) => {
+    rise();
     const [[lx0, ly0], [rx0, ry0]] = forkAt();
     const ax = (lx0 + rx0) / 2, ay = (ly0 + ry0) / 2;
     const [vx, vy] = velocity(ax, ay, lx, ly);
@@ -361,10 +397,11 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
   pointer.add({
     hit(x, y) {
       if (mode === 'away' || flight) return null;
-      const r = gnome.getBoundingClientRect();
+      const r = gnome.querySelector('svg').getBoundingClientRect(); // (where he is drawn: ducked, the tip of his hat)
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
       return {
         down() {
+          rise();
           const fork = forkAt(), [[lx0, ly0], [rx0, ry0]] = fork;
           aiming = true;
           aim = { fork, ax: (lx0 + rx0) / 2, ay: (ly0 + ry0) / 2, px: (lx0 + rx0) / 2, py: (ly0 + ry0) / 2 + 5 };
@@ -385,6 +422,7 @@ export function setupGnome({ reduced, lite, phone, pointer, line }) {
           aim = null;
           aiming = false;
           gnome.classList.remove('is-aiming');
+          duckSoon();
           if (a) {
             const [lx, ly, d] = landing(a.ax, a.ay, a.px, a.py);
             if (d > 14) throwTo(lx, ly);

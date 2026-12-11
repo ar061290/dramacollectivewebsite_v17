@@ -34,6 +34,7 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
   // ---- the pointer: handlers asked in turn (the highest first) for what is under it ----
   const handlers = [];
   let active = null, moved = false, sx = 0, sy = 0, blockTouch = false, swallow = false;
+  let mx = 0, my = 0, movedAt = 0; // (where and when the hand last moved, while holding)
   const pointer = {
     add(h, priority = 0) { handlers.push({ h, priority }); handlers.sort((a, b) => b.priority - a.priority); },
   };
@@ -50,6 +51,7 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
       moved = false;
       sx = e.clientX;
       sy = e.clientY;
+      movedAt = 0;
       grab.down();
       blockTouch = e.pointerType === 'touch';
       if (e.pointerType === 'mouse') e.preventDefault(); // (no text selected by the drag)
@@ -61,9 +63,13 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     if (!active) return;
     if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 4) moved = true;
     active.move(e.clientX, e.clientY);
+    mx = e.clientX; my = e.clientY; movedAt = performance.now();
   };
   const onUp = () => {
     if (!active) return;
+    // (a hand that has stopped before letting go throws nothing: each toy takes its speed from the last
+    // move, so it is told once more that the hand is where it stopped)
+    if (movedAt && performance.now() - movedAt > 80) active.move(mx, my);
     active.up();
     active = null;
     blockTouch = false;
