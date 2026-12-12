@@ -73,6 +73,9 @@
 .ia-col__remind:active { background: var(--btn-bg-active); border-color: var(--btn-bg-active); }
 .ia-col__remind:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ia-col__remind[aria-busy="true"] { opacity: .6; cursor: progress; }
+/* a finished subject's Congratulate him: filled, the way Remind him looks pointed at */
+.ia-col__remind--cheer { color: var(--btn-fg); background: var(--btn-bg); border-color: var(--btn-bg); }
+.ia-col__remind--cheer:hover { background: var(--btn-bg-active); border-color: var(--btn-bg-active); }
 
 /* the popup that asks a visitor's name, the first time: the spotlight's panel, small */
 .ia-ask { width: min(520px, calc(100vw - 32px)); max-width: none; padding: 0; border: 0; background: transparent; color: var(--fg); overflow: visible; }

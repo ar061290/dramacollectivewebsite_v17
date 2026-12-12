@@ -1444,10 +1444,11 @@ function iaTracker(pad) {
       const cls = ['ia-step', st.done ? 'is-done' : '', st.kind === 'scrapped' ? 'ia-step--scrapped' : '', turn > i ? 'is-left-behind' : ''].filter(Boolean).join(' ');
       return `    <li class="${cls}"><span class="ia-tick">${st.done ? TICK : ''}</span><span class="ia-step__label">${esc(st.label)}</span><span class="sr-only">: ${st.done ? 'done' : 'not done yet'}</span></li>`;
     });
-    // Remind him (src/pages/ia.js), until the subject is done; shown once scripts run
+    // Remind him (src/pages/ia.js), until the subject is done; then, in its place, Congratulate him (the
+    // owner's call, 13 Dec 2026); shown once scripts run
     const remind = n < of
       ? `\n      <button class="ia-col__remind" type="button" data-ia-remind data-what="${esc(s.what ?? `${s.name} IA`)}" data-done="${n}" data-total="${of}" aria-label="Remind ${esc(ia.person)} about ${esc(s.name)}" hidden>Remind him</button>`
-      : '';
+      : `\n      <button class="ia-col__remind ia-col__remind--cheer" type="button" data-ia-cheer data-what="${esc(s.what ?? `${s.name} IA`)}" data-done="${n}" data-total="${of}" aria-label="Congratulate ${esc(ia.person)} on ${esc(s.name)}" hidden>Congratulate him</button>`;
     return `<li class="ia-col${n === of ? ' is-complete' : ''}" data-subject="${esc(s.key)}">
   <header class="ia-col__head">
     <h2 class="ia-col__name">${esc(s.name)}</h2>

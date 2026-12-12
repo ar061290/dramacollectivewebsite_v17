@@ -1,6 +1,7 @@
 // Aadi's IA tracker (ia.html): the ticks are written into the page from content/ia.json by
-// tools/pages/build.mjs, so this page only has one thing to do: Remind him.
-// Each unfinished subject has the button. The first time, a popup asks the visitor's name, and the
+// tools/pages/build.mjs, so this page only has one thing to do: Remind him, and Congratulate him.
+// Each unfinished subject has Remind him; a finished one, in its place, Congratulate him, which goes the
+// same two ways with congratulations instead (the owner's call, 13 Dec 2026). The first time, a popup asks the visitor's name, and the
 // browser remembers it (localStorage), so every later press sends straight away; the note that says
 // where it went offers to change the name. A reminder goes two ways at once (tools/ia/README.md):
 // - a push to Aadi's phone through ntfy.sh, a free open-source push service: one JSON message posted
@@ -25,7 +26,7 @@ bootPage(() => setupRemind());
 
 function setupRemind() {
   const dialog = document.querySelector('[data-ia-ask]');
-  const buttons = [...document.querySelectorAll('[data-ia-remind]')];
+  const buttons = [...document.querySelectorAll('[data-ia-remind], [data-ia-cheer]')];
   if (!dialog || !buttons.length) return undefined;
   const form = dialog.querySelector('[data-ia-ask-form]');
   const title = dialog.querySelector('[data-ia-ask-title]');
@@ -68,20 +69,25 @@ function setupRemind() {
   const about = (btn) => {
     const what = btn.dataset.what;
     const n = Number(btn.dataset.done), of = Number(btn.dataset.total);
-    return { what, steps: `${n} of ${of} ${of === 1 ? 'step' : 'steps'} done` };
+    return { what, steps: `${n} of ${of} ${of === 1 ? 'step' : 'steps'} done`, cheer: btn.hasAttribute('data-ia-cheer') };
   };
-  const mailto = (name, { what, steps }) => `mailto:${email}?subject=${encodeURIComponent(`IA reminder from ${name}`)}&body=${encodeURIComponent(`Hi ${person}, ${name} here: a reminder to work on your ${what} (${steps}).\n\n${pageUrl}`)}`;
+  // (what a reminder says, and what congratulations say)
+  const words = (name, { what, steps, cheer }) => (cheer
+    ? { title: `${what}: congratulations from ${name}`, push: `${name} says congratulations on finishing your ${what}! Tap to open the tracker.`, subject: `IA congratulations from ${name}: your ${what}`, text: `${name} says congratulations on finishing your ${what}!`, note: `your congratulations on his ${what}`, short: 'IA congratulations' }
+    : { title: `${what}: a reminder from ${name}`, push: `${name} is reminding you to work on your ${what} (${steps}). Tap to open the tracker.`, subject: `IA reminder from ${name}: your ${what}`, text: `${name} is reminding you to work on your ${what} (${steps}).`, note: `your reminder about his ${what}`, short: 'IA reminder' });
+  const mailto = (name, a) => `mailto:${email}?subject=${encodeURIComponent(`${words(name, a).short} from ${name}`)}&body=${encodeURIComponent(`Hi ${person}, ${a.cheer ? `${name} here: congratulations on finishing your ${a.what}!` : `${name} here: a reminder to work on your ${a.what} (${a.steps}).`}\n\n${pageUrl}`)}`;
 
   // ---- the two ways; each answers true once it has the reminder
-  const push = async (name, { what, steps }, signal) => {
+  const push = async (name, a, signal) => {
+    const w = words(name, a);
     const res = await fetch(NTFY, {
       method: 'POST',
       // JSON to the root, as text/plain: a simple request, no preflight; ntfy reads the topic from the body
       body: JSON.stringify({
         topic,
-        title: `${what}: a reminder from ${name}`,
-        message: `${name} is reminding you to work on your ${what} (${steps}). Tap to open the tracker.`,
-        tags: ['books'],
+        title: w.title,
+        message: w.push,
+        tags: [a.cheer ? 'tada' : 'books'],
         priority: 4,
         click: pageUrl,
       }),
@@ -90,18 +96,19 @@ function setupRemind() {
     if (!res.ok) throw new Error(`ntfy answered ${res.status}`);
     return true;
   };
-  const mail = async (name, { what, steps }, signal) => {
+  const mail = async (name, a, signal) => {
+    const w = words(name, a);
     // FormSubmit knows the form by the page's address (it is sent as the referrer, the origin only);
     // the address goes into the path as it is (the builder lets through only letters, digits and . + - _)
     const res = await fetch(FORMSUBMIT + email, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        _subject: `IA reminder from ${name}: your ${what}`,
+        _subject: w.subject,
         _template: 'box',
         _captcha: 'false',
         name,
-        message: `${name} is reminding you to work on your ${what} (${steps}).\n\nThe tracker: ${pageUrl}`,
+        message: `${w.text}\n\nThe tracker: ${pageUrl}`,
       }),
       mode: 'cors', credentials: 'omit', cache: 'no-store', signal,
     });
@@ -115,7 +122,7 @@ function setupRemind() {
     sending.add(btn);
     btn.setAttribute('aria-busy', 'true');
     const a = about(btn);
-    showToast(`Sending your reminder about his ${a.what}…`, [], true);
+    showToast(`Sending ${words(name, a).note}…`, [], true);
     const abort = new AbortController();
     const giveUp = setTimeout(() => abort.abort(), 12_000);
     const ways = [push(name, a, abort.signal), mail(name, a, abort.signal)];
@@ -128,7 +135,7 @@ function setupRemind() {
     btn.removeAttribute('aria-busy');
     if (p || m) {
       const where = p && m ? 'phone and email' : p ? 'phone' : 'email';
-      showToast(`Sent to ${person}’s ${where}: your reminder about his ${a.what}.`, [{ text: `Not ${name}?`, onClick: () => ask(null) }]);
+      showToast(`Sent to ${person}’s ${where}: ${words(name, a).note}.`, [{ text: `Not ${name}?`, onClick: () => ask(null) }]);
     } else {
       showToast('That didn’t go through just now.', [{ text: 'Email him instead', href: mailto(name, a) }]);
     }
@@ -137,8 +144,9 @@ function setupRemind() {
   // ---- the popup: asks the name the first time (or when the visitor changes it)
   const ask = (btn) => {
     pending = btn;
-    title.textContent = btn ? `Remind ${person} about his ${btn.dataset.what}` : 'Who’s sending the reminders?';
-    sendBtn.textContent = btn ? 'Send the reminder' : 'Save';
+    const cheer = btn?.hasAttribute('data-ia-cheer');
+    title.textContent = btn ? (cheer ? `Congratulate ${person} on his ${btn.dataset.what}` : `Remind ${person} about his ${btn.dataset.what}`) : 'Who’s sending these?';
+    sendBtn.textContent = btn ? (cheer ? 'Send congratulations' : 'Send the reminder') : 'Save';
     input.value = btn ? '' : cleanName(read(KEY_NAME));
     holdToast();
     dialog.showModal();
@@ -153,7 +161,7 @@ function setupRemind() {
     const btn = pending;
     pending = null;
     if (btn) send(btn, name);
-    else showToast(`Your reminders now say they’re from ${name}.`);
+    else showToast(`What you send now says it’s from ${name}.`);
   };
   // (the browser gives the focus back to whatever opened the popup)
   const onClose = () => {
