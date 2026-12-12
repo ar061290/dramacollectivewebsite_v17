@@ -41,8 +41,10 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
   const onDown = (e) => {
     if (e.button > 0 || active) return;
     // (a button, or a field, under the pointer is its own: the panel's close, under its lights, closes;
-    // but not the season's own, the gnome: he is a button for the keyboard, and taken hold of here)
-    const control = e.target.closest?.('button, input, select, textarea, label, summary, [role="button"]');
+    // but not the season's own, the gnome: he is a button for the keyboard, and taken hold of here. And
+    // the top bar's links: the string of lights hangs from just above them, and a press on one took hold
+    // of the string and lost its click, the owner's catch, 13 Dec)
+    const control = e.target.closest?.('button, input, select, textarea, label, summary, [role="button"], [data-topbar] a[href]');
     if (control && !/(^|\s)xmas-/.test(control.className)) return;
     for (const { h } of handlers) {
       const grab = h.hit(e.clientX, e.clientY, e);
@@ -73,8 +75,9 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     active.up();
     active = null;
     blockTouch = false;
-    swallow = true; // (the click that follows a grab goes to nothing under it)
-    setTimeout(() => { swallow = false; }, 0);
+    // (the click that follows a drag goes to nothing under it; a press let go where it was is a click,
+    // and goes to what is under it: a light hanging over a link no longer keeps it from being followed)
+    if (moved) { swallow = true; setTimeout(() => { swallow = false; }, 0); }
     document.documentElement.classList.remove('is-xmas-grabbing');
   };
   const onTouchStart = (e) => { if (blockTouch) e.preventDefault(); };
