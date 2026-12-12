@@ -1,7 +1,7 @@
 {
   "_readme": "Aadi's IA tracker (ia.html, unlisted: linked from nowhere). To tick a step, set its \"done\" to true (no quotes) and \"updated\" to today's date, written YYYY-MM-DD, then push: the Pages deploy writes the page again (`npm run pages` does it locally). Nothing on the page can change a tick, and the build stops with the reason if something here would not show. A subject's reminder speaks of its \"name\" plus \" IA\" unless it has a \"what\" (the Extended Essay). The Physics IA became the Extended Essay on 27 Nov 2026: its progress moved there, and the Physics IA starts again from New idea research. Mathematics lists Personal story, Background, Math and Conclusion twice on purpose: once for the first idea, once for the new one after \"Idea scrapped\".",
   "person": "Aadi",
-  "updated": "2026-11-27",
+  "updated": "2026-12-13",
   "subjects": [
     {
       "key": "math",
@@ -46,11 +46,11 @@
         },
         {
           "label": "Math",
-          "done": false
+          "done": true
         },
         {
           "label": "Conclusion",
-          "done": false
+          "done": true
         }
       ]
     },
