@@ -40,6 +40,11 @@ export function setupNewYear({ reduced, arrivedVeiled = false }) {
   const lite = liteTier(), phone = phoneTier();
   const cleanups = [];
 
+  // the music's credit at the foot of the curtain: at the New Year the site's own party loop plays (src/ui/music.js)
+  const credits = [...document.querySelectorAll('.credits')], creditWas = credits.map((p) => p.innerHTML);
+  credits.forEach((p) => { p.textContent = 'Music: the New Year party loop, made for the site.'; });
+  cleanups.push(() => credits.forEach((p, i) => { p.innerHTML = creditWas[i]; }));
+
   // ---- the pointer: handlers asked in turn (the highest first) for what is under it ----
   const handlers = [];
   let active = null, moved = false, sx = 0, sy = 0, blockTouch = false, swallow = false;

@@ -22,7 +22,11 @@
 import { makeHanger } from './drop.js';
 import './droppers.css';
 
-const SET = { fall: 430, hold: 1250, rise: 520, swing: 1.6, period: 1100, decay: 900, kick: 1.2 }; // ms, deg
+// it falls quicker than the disco ball (1.4 times), hangs at the bottom while the record scratch plays (src/ui/
+// music.js: public/ny/audio/record-scratch.mp3, 1.05 s, with a moment for the sound to get going), and goes
+// back up quicker (1.8 times): the owner's calls, 13 Dec
+const SCRATCH_MS = 1050;
+const SET = { fall: Math.round(430 / 1.4), hold: SCRATCH_MS + 80, rise: Math.round(520 / 1.8), swing: 1.6, period: 1100, decay: 900, kick: 1.2 }; // ms, deg
 const STILL_HOLD = 1300; // ms: reduced motion's still set
 const SLOT = 3; // px: the slot under the button the cable comes down through, each side of it
 const TURN = 1.8; // s a turn: 33 1/3 rpm
@@ -579,6 +583,10 @@ export function setupTurntable({ reduced, lite, phone }) {
   button.addEventListener('focus', onIntent);
   button.addEventListener('pointerdown', onIntent);
 
+  // the button's own press scratches as the set lands (see lower), not as it is pressed (src/ui/music.js)
+  button.setAttribute('data-ny-dj', '');
+  let scratchTimer = 0;
+
   /** Lower the set from the button (or, while it is out, carry on from where it is), then take it up. A
    * press with nothing painted yet (a finger's first: no pointer passed over it) waits for the painting. */
   let waiting = false;
@@ -618,7 +626,10 @@ export function setupTurntable({ reduced, lite, phone }) {
       watch = new MutationObserver(spin);
       watch.observe(button, { attributes: true, attributeFilter: ['aria-pressed'] });
     }
-    hanger.drop({ ...SET, hold: reduced ? STILL_HOLD : SET.hold, gone: () => { watch?.disconnect(); watch = null; set?.box.classList.remove('is-playing'); } });
+    const down = hanger.drop({ ...SET, hold: reduced ? STILL_HOLD : SET.hold, gone: () => { watch?.disconnect(); watch = null; set?.box.classList.remove('is-playing'); } });
+    // the scratch as it lands (music.js plays it: dc:music-scratch); pressed again before then, at the new landing
+    clearTimeout(scratchTimer);
+    scratchTimer = setTimeout(() => { if (!gone) document.dispatchEvent(new CustomEvent('dc:music-scratch')); }, down);
   };
 
   // each press: once the music's own handler has run (the button then says whether it plays)
@@ -633,6 +644,8 @@ export function setupTurntable({ reduced, lite, phone }) {
   return () => {
     gone = true;
     clearTimeout(timer);
+    clearTimeout(scratchTimer);
+    button.removeAttribute('data-ny-dj');
     button.removeEventListener('click', onClick);
     button.removeEventListener('pointerenter', onIntent);
     button.removeEventListener('focus', onIntent);

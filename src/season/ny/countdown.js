@@ -13,10 +13,17 @@
 // In the last minute, the ball drop (as in Times Square, the owner's call, 13 Dec): a steel pole hangs from
 // under the sign, and a glittering ball (the disco's mirror ball, drawn once) slides down it, at the foot as
 // midnight strikes, where it flashes out as the show begins. Only its place changes from frame to frame.
+// The last ten seconds are heard too, by a visitor with the music on (the owner's call, 13 Dec): ten ticks
+// and the crowd's cheer (public/ny/audio/countdown-cheer.mp3), fetched in the last 40 seconds and started so
+// that its big hit, 10 seconds in, lands on midnight; the music steps back while it plays (src/ui/music.js).
 // ?nynow=2026-12-31T23:59:50 sets the clock (to see the last seconds and the show); ?nyshow plays the show.
 import { drawBall } from './disco.js';
 
 const DAY = 864e5, HOUR = 36e5, MIN = 6e4, SEC = 1e3;
+const CHEER = new URL('ny/audio/countdown-cheer.mp3', document.baseURI).href;
+const CHEER_HIT = 10000; // ms into the cheer: its big hit
+const CHEER_LONG = 18000; // ms: the whole of it
+const CHEER_FETCH = 40000; // ms before midnight: fetched from then on
 const SHOW_MS = 30000;
 const DROP_MS = 60000; // the ball drop: the last minute
 
@@ -120,9 +127,30 @@ export function setupCountdown({ reduced, lite, phone, fx }) {
     say(String(n), u);
     sign?.classList.toggle('is-close', left <= MIN);
     if (left <= DROP_MS) runDrop();
+    if (left <= CHEER_FETCH) cheer(left);
     // the next change: when the number goes down by one (the last second: every frame)
     if (step) timer = setTimeout(tick, (left - 1) % step + 1);
     else raf = requestAnimationFrame(tick);
+  };
+  // ---- the countdown heard: the cheer (see the top) ----
+  let cheerEl = null, cheered = false;
+  const musicOn = () => document.querySelector('[data-music-toggle]')?.getAttribute('aria-pressed') === 'true';
+  const cheer = (left) => {
+    if (cheered || document.hidden || !musicOn()) return;
+    if (!cheerEl) { cheerEl = new Audio(CHEER); cheerEl.preload = 'auto'; cheerEl.volume = 0.85; }
+    if (left > CHEER_HIT) return;
+    cheered = true;
+    const at = CHEER_HIT - left; // ms into it now (more than 0 for a page opened in the last ten seconds)
+    if (at > CHEER_HIT - 500) return; // the hit too close to catch
+    const el = cheerEl;
+    try { el.currentTime = at / 1000; } catch { /* not loaded yet: from where it is asked */ }
+    // starting takes a moment: lined up again, once, as soon as it is really playing
+    el.addEventListener('playing', () => {
+      const want = (CHEER_HIT - (midnight - now())) / 1000;
+      if (Math.abs(el.currentTime - want) > 0.08) { try { el.currentTime = want; } catch { /* as it is */ } }
+    }, { once: true });
+    el.play().catch(() => { /* refused (nothing pressed on this page yet): the show goes on in silence */ });
+    document.dispatchEvent(new CustomEvent('dc:music-duck', { detail: { ms: CHEER_LONG - at } }));
   };
   // ---- the ball drop ----
   let drop = null, dropRaf = 0;
@@ -238,6 +266,8 @@ export function setupCountdown({ reduced, lite, phone, fx }) {
     cancelAnimationFrame(dropRaf);
     drop?.spin?.cancel();
     drop?.el.remove();
+    cheerEl?.pause();
+    cheerEl = null;
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('pointerdown', onAway, true);
     document.removeEventListener('keydown', onKey);

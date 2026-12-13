@@ -25,7 +25,8 @@ const riseCurve = (s) => -0.04 * Math.sin(Math.PI * Math.min(1, s / 0.28)) + Mat
 
 /**
  * The motion from a lift `u0` and swing `th0` (deg): a fall (as under gravity, from as high as it is),
- * the bounce on the line, a hang, and the rise. Returns where it is at any time (ms) and when it is over.
+ * the bounce on the line, a hang, and the rise. Returns where it is at any time (ms), when it lands on its
+ * line (`land`, ms) and when it is over.
  */
 function fallPlan({ u0, th0, fall, hold, rise, swing, period, decay, kick }) {
   const falling = u0 > 0.02;
@@ -38,6 +39,7 @@ function fallPlan({ u0, th0, fall, hold, rise, swing, period, decay, kick }) {
   const a0 = th0 ?? swing;
   return {
     end: tr + rise,
+    land: tf,
     at(t) {
       let u = t < tf ? u0 * (1 - (t / tf) ** 2) : -amp * Math.exp(-BOUNCE.decay * (t - tf)) * Math.sin(wd * (t - tf));
       let th = a0 * Math.exp(-t / decay) * Math.cos(w * t);
@@ -197,7 +199,8 @@ export function makeHanger({ name, reduced }) {
     /**
      * Bring it down (or, while it is out, carry on from where it is: down again, a fresh hang), then up.
      * o: { fall, hold, rise, swing, period, decay, kick } (ms and degrees), followers, gone (called once
-     * it is all the way up)
+     * it is all the way up). Returns how long from now until it is down (ms: landing on its line; faded in,
+     * with reduced motion), its hang then starting.
      */
     drop(o) {
       opts = o;
@@ -215,10 +218,12 @@ export function makeHanger({ name, reduced }) {
         anims = [stage.animate(k, { duration: total, fill: 'forwards' }), slot.animate(k, { duration: total, fill: 'forwards' })];
         const mine = anims[0];
         mine.finished.then(() => { if (anims[0] === mine) finish(); }, () => {});
-        return;
+        return STILL.fadeIn;
       }
       const [u0, th0] = plan ? now() : [1, undefined];
-      run(fallPlan({ ...o, u0, th0 }));
+      const p = fallPlan({ ...o, u0, th0 });
+      run(p);
+      return p.land;
     },
     up,
     /** Gone at once, wherever it is. */

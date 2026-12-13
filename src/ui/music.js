@@ -29,7 +29,11 @@
 import gsap from 'gsap';
 import { canStream, streamInto } from './musicStream.js';
 
-export const TRACK = {
+// At the New Year (26 December to 1 January, src/season/newyear.js), and only then: the site's own party
+// loop instead (a minute long, looped; public/ny/audio), and a record scratch each time the visitor turns the
+// music on or off (the owner's calls, 13 Dec).
+const NEW_YEAR = document.documentElement.dataset.season === 'newyear';
+export const TRACK = NEW_YEAR ? { title: 'New Year party', by: 'The Drama Collective' } : {
   title: 'the smell of old books, reading, writing and studying (a dark academia playlist)',
   by: 'Dark Enigmatic',
 };
@@ -38,9 +42,10 @@ const VOLUME = 0.6; // of full volume: background music, under the page
 // (lossless WebP: the mark's very pixels in 31 KB, against the page's 81 KB PNG; only the system's media card shows it)
 const ARTWORK = new URL('../../assets/brand/mark-gold-art.webp', import.meta.url).href;
 // the site's own recording: under Vite, public/ is the site's root; run without a build, it is the folder
-const FILE = import.meta.env
-  ? new URL('music/the-smell-of-old-books.mp3', document.baseURI).href
-  : new URL('../../public/music/the-smell-of-old-books.mp3', import.meta.url).href;
+const site = (path) => (import.meta.env ? new URL(path, document.baseURI).href : new URL(`../../public/${path}`, import.meta.url).href);
+const FILE = site(NEW_YEAR ? 'ny/audio/party-loop.mp3' : 'music/the-smell-of-old-books.mp3');
+const SCRATCH = NEW_YEAR ? site('ny/audio/record-scratch.mp3') : null;
+const DUCKED = 0.2; // of VOLUME, while a page has asked the music to step back (dc:music-duck)
 const KEY = 'dc-music'; // { on, t }: whether the visitor wants it, and where it had got to (seconds)
 // the events that count as the visitor's own doing, inside which a browser lets music start. A touch's
 // pointerdown is not one (its pointerup and touchend are), and Safari, like every browser on iOS, lets
@@ -119,13 +124,16 @@ export function setupMusic({ reduced, opened }) {
     });
   };
 
+  // its level: full, or a fifth of it while a page has asked it to step back (see duck)
+  let duckUntil = 0, duckTimer = 0;
+  const loud = () => (Date.now() < duckUntil ? VOLUME * DUCKED : VOLUME);
   // heard: unmuted (it is muted until it first really plays, see start) and faded up
   const rise = () => {
     if (!audio) return;
     audio.muted = false;
     // a hidden tab is given no frames to fade in (started there from the system's controls): set
-    if (document.hidden) { fade?.kill(); level.v = VOLUME; audio.volume = VOLUME; return; }
-    fadeTo(VOLUME, 1.6);
+    if (document.hidden) { fade?.kill(); level.v = loud(); audio.volume = level.v; return; }
+    fadeTo(loud(), 1.6);
   };
   // every pause this page makes itself goes through here, so 'pause' can tell it from one from outside
   const halt = () => {
@@ -232,7 +240,8 @@ export function setupMusic({ reduced, opened }) {
   const load = () => {
     if (!audio) build();
     if (audio.getAttribute('src')) return;
-    if (!canStream()) { audio.src = FILE; return; }
+    // (the New Year's loop is a single megabyte, all of it heard over and over: from the plain file)
+    if (NEW_YEAR || !canStream()) { audio.src = FILE; return; }
     const a = audio;
     stream = streamInto(a, FILE, {
       // it could not start (no byte ranges where the site is served, say): the plain file, as elsewhere
@@ -320,9 +329,29 @@ export function setupMusic({ reduced, opened }) {
     setUi('paused');
     stop();
   };
+  // New Year: the record scratch, on the visitor's every turn of it on or off (the button, K, a
+  // three-finger tap, the play/pause key), and only in view; for the button's own press, once the DJ set
+  // that press lowers out of it has landed (it says so: dc:music-scratch, src/season/ny/turntable.js, which
+  // marks the button data-ny-dj). Its element is made once the curtain is up (see below), or at the first turn.
+  let scratch = null;
+  const makeScratch = () => {
+    if (!SCRATCH || scratch) return;
+    scratch = new Audio(SCRATCH);
+    scratch.preload = 'auto';
+    scratch.volume = 0.75;
+  };
+  const scratchIt = () => {
+    if (!SCRATCH || document.hidden) return;
+    makeScratch();
+    try { scratch.currentTime = 0; } catch { /* not loaded yet: it plays from the start anyway */ }
+    scratch.play().catch(() => { /* refused or cut short: the music turns on or off all the same */ });
+  };
   // held back by the browser, it is not on in the visitor's eyes: the button (or a shortcut) starts
   // it then, rather than turning it off
-  const toggle = () => { if (wanted && !blocked && !(audio?.paused && document.hidden)) turnOff(); else turnOn(); };
+  const toggle = (scratch = true) => {
+    if (scratch) scratchIt();
+    if (wanted && !blocked && !(audio?.paused && document.hidden)) turnOff(); else turnOn();
+  };
 
   // ---- the shortcuts ----
   // K, wherever the visitor is not typing (and not with Ctrl, Alt or Cmd: those are the browser's). A
@@ -453,7 +482,9 @@ export function setupMusic({ reduced, opened }) {
     const want = storedWant();
     if (want !== wanted) { if (want) turnOn(); else turnOff(); }
   };
-  button.addEventListener('click', toggle);
+  const onButton = () => toggle(!button.hasAttribute('data-ny-dj'));
+  button.addEventListener('click', onButton);
+  document.addEventListener('dc:music-scratch', scratchIt);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pageshow', onPageShow);
   window.addEventListener('pagehide', remember);
@@ -520,12 +551,32 @@ export function setupMusic({ reduced, opened }) {
   };
   document.addEventListener('dc:music-jump', jump);
 
+  // a page asking the music to step back for a while (the New Year's countdown and cheer, src/season/ny/
+  // countdown.js: the event dc:music-duck, detail.ms): faded down to a fifth, and up again once that time is over
+  const duck = (e) => {
+    const ms = Number(e.detail?.ms) || 0;
+    if (ms <= 0) return;
+    duckUntil = Date.now() + ms;
+    clearTimeout(duckTimer);
+    const sounds = () => audio && wanted && !blocked && !audio.paused && !document.hidden;
+    if (sounds() && level.v > 0) fadeTo(loud(), 0.8);
+    duckTimer = setTimeout(() => { if (sounds()) fadeTo(VOLUME, 2.5); }, ms);
+  };
+  document.addEventListener('dc:music-duck', duck);
+  // New Year: the scratch fetched (some 18 KB) once the curtain is up, so the first turn of the music has it at hand
+  if (SCRATCH) Promise.resolve(opened).then(() => { if (!disposed) makeScratch(); });
+
   return () => {
     disposed = true;
     clearInterval(timer);
     if (wanted) remember();
     document.removeEventListener('dc:music-jump', jump);
-    button.removeEventListener('click', toggle);
+    document.removeEventListener('dc:music-duck', duck);
+    clearTimeout(duckTimer);
+    scratch?.pause();
+    scratch = null;
+    button.removeEventListener('click', onButton);
+    document.removeEventListener('dc:music-scratch', scratchIt);
     document.removeEventListener('keydown', onKey);
     document.removeEventListener('touchstart', onTouchStart);
     document.removeEventListener('touchmove', onTouchMove);
