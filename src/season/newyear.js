@@ -203,8 +203,11 @@ export function setupNewYear({ reduced, arrivedVeiled = false }) {
   // the countdown to midnight under the top bar, and the show at midnight
   cleanups.push(setupCountdown({ reduced, lite, phone, fx }));
   // the disco button beside the music's (a mirror ball and the lights), and the music's DJ set
-  cleanups.push(setupDisco({ reduced, lite, phone }));
-  cleanups.push(setupTurntable({ reduced, lite, phone }));
+  // (on the IA tracker and To do pages, nothing drops from them: the disco button only switches the lights,
+  // and the music's scratch plays at once, src/ui/music.js; the owner's calls, 13 Dec)
+  const drops = !document.body.matches('.page--ia, .page--todo');
+  cleanups.push(setupDisco({ reduced, lite, phone, drops }));
+  if (drops) cleanups.push(setupTurntable({ reduced, lite, phone }));
   // the 20/27 glasses on the team's faces and the October stage photo (copies in public/ny/)
   // (the year's glasses, if there are photos of them: src/season/nyYear.js)
   if (hasGlasses()) {

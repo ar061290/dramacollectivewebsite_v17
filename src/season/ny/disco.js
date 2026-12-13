@@ -29,6 +29,8 @@ const SPOT_WHITE = '#fff3dc';
 // on a light page, no wash of colour (it read as Holi powder): fewer, narrower beams, hard-edged, in gold,
 // silver and blue, with the page clear between them, and no spots (the owner's call, 13 Dec: "(c)")
 const CRISP = ['#c9961c', '#8c95a6', '#3c6bd0'];
+// (on the To do page, pink for the blue: the owner's call, 13 Dec)
+const CRISP_TODO = ['#c9961c', '#8c95a6', '#e2539c'];
 const BALL = { fall: 380, hold: 850, rise: 460, swing: 7, period: 900, decay: 800, kick: 4 }; // ms, deg
 const STILL_HOLD = 900; // ms: reduced motion's still ball
 const SLOT = 4; // px: the slot under the button the chain comes down through, each side of it
@@ -171,10 +173,10 @@ export function drawBall(r, dpr, frames, step, rows) {
 /** The beams: a fan of soft coloured rays out of the centre, faint at the source, fading far out, with
  * coloured light between them too (no gap of plain page: the owner's call, 13 Dec), each beam's colour
  * blending into the next's. */
-function drawBeams(g, n, light) {
+function drawBeams(g, n, light, crisp = CRISP) {
   const c = n / 2;
   const rnd = seeded(5);
-  if (light) { crispBeams(g, c, rnd); fadeOut(g, n, c, true); return; }
+  if (light) { crispBeams(g, c, rnd, crisp); fadeOut(g, n, c, true); return; }
   const beams = [];
   let a = 0.25;
   while (a < Math.PI * 2 - 0.3) {
@@ -239,12 +241,12 @@ function drawBeams(g, n, light) {
 }
 
 /** A light page's beams: fewer and narrower, each a hard-edged wedge with a brighter core, in turn gold,
- * silver and blue, the page clear between them. */
-function crispBeams(g, c, rnd) {
+ * silver and blue (pink on the To do page), the page clear between them. */
+function crispBeams(g, c, rnd, crisp) {
   const rgba = (hex, al) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${al.toFixed(3)})`;
   let a = 0.3, i = 0;
   while (a < Math.PI * 2 - 0.5) {
-    const w = 0.022 + rnd() * 0.016, col = CRISP[i++ % CRISP.length];
+    const w = 0.022 + rnd() * 0.016, col = crisp[i++ % crisp.length];
     for (const [f, al] of [[1, 0.5], [0.45, 0.85]]) {
       g.fillStyle = rgba(col, al);
       g.beginPath();
@@ -303,7 +305,7 @@ function drawSpots(g, n, scale, light) {
  * @param {{ reduced: boolean, lite: boolean, phone: boolean }} o
  * @returns {() => void} cleanup: removes everything it added (the lights' state stays kept for the tab)
  */
-export function setupDisco({ reduced, lite, phone }) {
+export function setupDisco({ reduced, lite, phone, drops = true }) {
   const tools = document.querySelector('.topbar__tools');
   if (!tools) return () => {};
   const root = document.documentElement;
@@ -354,12 +356,13 @@ export function setupDisco({ reduced, lite, phone }) {
     Math.hypot(at.x, innerHeight - at.y), Math.hypot(innerWidth - at.x, innerHeight - at.y),
   ) + extra);
 
+  const crisp = document.body.classList.contains('page--todo') ? CRISP_TODO : CRISP;
   const drawLights = () => {
     const light = isLight();
     for (const cv of lights.canvases) {
       const g = cv.getContext('2d', { willReadFrequently: true }); // on the CPU, as the ball (drawBall)
       g.clearRect(0, 0, cv.width, cv.height);
-      if (cv.dataset.kind !== 'spots') drawBeams(g, cv.width, light);
+      if (cv.dataset.kind !== 'spots') drawBeams(g, cv.width, light, crisp);
       if (cv.dataset.kind !== 'beams' && !light) drawSpots(g, cv.width, lights.scale, light);
     }
   };
@@ -500,10 +503,13 @@ export function setupDisco({ reduced, lite, phone }) {
     if (frames > 1) whenIdle(more);
   };
 
+  // (drops false: the lights alone, no ball, so nothing of it is drawn either: the IA tracker and To do pages)
   const onIntent = () => prepare();
-  button.addEventListener('pointerenter', onIntent);
-  button.addEventListener('focus', onIntent);
-  button.addEventListener('pointerdown', onIntent);
+  if (drops) {
+    button.addEventListener('pointerenter', onIntent);
+    button.addEventListener('focus', onIntent);
+    button.addEventListener('pointerdown', onIntent);
+  }
 
   /** The ball comes down out of the button, hangs, and goes back up; the lights, meanwhile, come off it. */
   const dropBall = () => {
@@ -570,7 +576,7 @@ export function setupDisco({ reduced, lite, phone }) {
     if (lights) fadeLights(0, { duration: reduced ? 400 : 750 });
   };
 
-  const onClick = () => { if (on) turnOff(); else turnOn(true); };
+  const onClick = () => { if (on) turnOff(); else turnOn(drops); };
   button.addEventListener('click', onClick);
 
   // the window resized, or the bar laid out anew as its fonts came: the lights' source moved with the button
