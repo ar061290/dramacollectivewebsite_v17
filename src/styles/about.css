@@ -107,6 +107,18 @@
 .lexicon__lines .ins-fine { stroke-width: calc(var(--hair) * .75); }
 .lexicon__lines .ins-faint { opacity: calc(var(--ins-a) * .5); }
 .lexicon__lines .ins-star, .lexicon__lines .ins-dot { fill: currentColor; stroke: none; opacity: calc(var(--ins-a) * 1.4); }
+/* New Year: the year round the ring, its 0 the ring (src/sections/lexicon.js, yearRound) */
+.lexicon__year { position: absolute; inset: 0; font-family: var(--font-display); font-weight: 400; line-height: 1; }
+.lexicon__year > span {
+  position: absolute;
+  top: 50%;
+  color: color-mix(in srgb, var(--star) 9%, transparent);
+  -webkit-text-stroke: 1.4px var(--star);
+  opacity: .9;
+  white-space: nowrap;
+}
+.lexicon__year-l { right: 50%; transform-origin: 100% 50%; }
+.lexicon__year-r { left: 50%; transform-origin: 0 50%; }
 .lexicon__stars { position: absolute; width: clamp(110px, 14vw, 230px); height: auto; overflow: visible; --hair: 1.1; }
 .lexicon__stars.is-a { left: 7%; top: 13%; }
 .lexicon__stars.is-b { right: 6%; bottom: 11%; }

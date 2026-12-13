@@ -7,8 +7,9 @@
 // buttons (Apply now, Become a sponsor, or the publication's own in their place).
 import { World, rope } from './verlet.js';
 
-// red and warm white only, in no set order
-const COLOURS = ['#ff3b4e', '#fff4dc'];
+// red and warm white only, in no set order; at the New Year warm white and gold (the owner's call, 13 Dec)
+const NEW_YEAR = document.documentElement.dataset.season === 'newyear';
+const COLOURS = NEW_YEAR ? ['#fff6e2', '#ffc93c'] : ['#ff3b4e', '#fff4dc'];
 
 /**
  * A string of lights across `width`, pinned at `peaks` (x, y pairs), sagging between them by `sag`.
@@ -98,7 +99,63 @@ function bauble(x, y, len, colour, size) {
   const end = pts[n];
   return { world, pts, end, colour, size, anchor: pts[0] };
 }
+// (the New Year's bulb: one of the strings' lights on a wire of its own, lit, in its glow; drawn once a
+// colour and size, and stamped)
+const bulbs = new Map();
+function bulbArt(colour, size) {
+  const key = colour + size;
+  if (bulbs.has(key)) return bulbs.get(key);
+  const S = Math.ceil(size * 4.5), cv = document.createElement('canvas');
+  const k = 2;
+  cv.width = cv.height = S * 2 * k;
+  const g = cv.getContext('2d');
+  g.scale(k, k);
+  const c = S, by = S + size * 0.55; // the glass's middle, a little under the canvas's middle
+  const glow = g.createRadialGradient(c, by, 0, c, by, S);
+  glow.addColorStop(0, `${colour}cc`);
+  glow.addColorStop(0.22, `${colour}66`);
+  glow.addColorStop(1, `${colour}00`);
+  g.fillStyle = glow;
+  g.fillRect(0, 0, S * 2, S * 2);
+  // the cap, dark, and the glass drop under it, white hot in the middle
+  g.fillStyle = '#2a2622';
+  g.fillRect(c - size * 0.34, by - size * 1.25, size * 0.68, size * 0.55);
+  const glass = g.createRadialGradient(c - size * 0.12, by - size * 0.1, 0, c, by, size * 0.75);
+  glass.addColorStop(0, '#ffffff');
+  glass.addColorStop(0.45, colour);
+  glass.addColorStop(1, colour);
+  g.fillStyle = glass;
+  g.beginPath();
+  g.ellipse(c, by, size * 0.48, size * 0.75, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,.75)';
+  g.beginPath();
+  g.ellipse(c - size * 0.17, by - size * 0.25, size * 0.12, size * 0.24, 0, 0, Math.PI * 2);
+  g.fill();
+  const art = { cv, S, top: by - size * 1.25 };
+  bulbs.set(key, art);
+  return art;
+}
+function drawBulb(g, b) {
+  const { pts, end, size } = b;
+  const colour = b.colour === '#c8102e' ? COLOURS[0] : COLOURS[1];
+  g.strokeStyle = '#1f2a1f';
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.moveTo(pts[0].x, pts[0].y);
+  for (const p of pts) g.lineTo(p.x, p.y);
+  g.stroke();
+  const angle = Math.atan2(end.x - pts[pts.length - 2].x, end.y - pts[pts.length - 2].y);
+  const art = bulbArt(colour, Math.round(size * 1.15));
+  g.save();
+  g.translate(end.x, end.y);
+  g.rotate(-angle);
+  g.drawImage(art.cv, -art.S, -art.top, art.S * 2, art.S * 2);
+  g.restore();
+}
+
 function drawBauble(g, b) {
+  if (NEW_YEAR) { drawBulb(g, b); return; }
   const { pts, end, size, colour } = b;
   g.strokeStyle = 'rgba(240,220,170,.85)';
   g.lineWidth = 1;

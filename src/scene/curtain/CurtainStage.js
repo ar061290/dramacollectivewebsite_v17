@@ -22,7 +22,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { frameGate, pixelRatio, liteTier } from '../../util/env.js';
 import { stopLoop } from '../loop.js';
 import { onLite } from '../../util/governor.js';
-import { isChristmas } from '../santaCap.js';
+import { isFestive } from '../santaCap.js';
 import { tinselBoard } from '../tinsel.js';
 import { tinselWorld, scallops, TINSEL_GOLD, TINSEL_RED } from '../../season/tinsel.js';
 
@@ -517,7 +517,7 @@ export class CurtainStage {
     }
     // Christmas: tinsel draped over the board, taken hold of and swinging with it (src/scene/tinsel.js)
     this.tinsel?.dispose();
-    this.tinsel = isChristmas() ? tinselBoard(sign, { fw, fh, by: board.position.y, time: this.u.uTime, lite: liteTier(), tinselWorld, scallops, gold: TINSEL_GOLD, red: TINSEL_RED }) : null;
+    this.tinsel = isFestive() ? tinselBoard(sign, { fw, fh, by: board.position.y, time: this.u.uTime, lite: liteTier(), tinselWorld, scallops, gold: TINSEL_GOLD, red: TINSEL_RED }) : null;
     // cables up to the pelmet
     const cableLen = Math.max(0.05, hangY - sign.position.y);
     for (const x of [-fw * 0.38, fw * 0.38]) {

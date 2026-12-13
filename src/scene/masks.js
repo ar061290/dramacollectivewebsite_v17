@@ -11,7 +11,8 @@
 // moving, the window's size, the theme). A click on a mask puts it away (it fades); a click in the
 // same place brings it back.
 import * as THREE from 'three';
-import { capOnTop, isChristmas } from './santaCap.js';
+import { capOnTop, isChristmas, isNewYear, wearsGlasses } from './santaCap.js';
+import { glassesOnFace, pointsOf, takeOff } from './partyGlasses.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { readToken, antialias } from '../util/env.js';
@@ -20,6 +21,11 @@ import { readToken, antialias } from '../util/env.js';
 const DRACO_PATH = import.meta.env ? new URL('draco/', document.baseURI).href : new URL('../../public/draco/', import.meta.url).href;
 
 const TURN = 0.26; // how far each turns toward the text (radians)
+// the New Year: where each mask's eyes are (the middles of its eye holes, across and up, its own units)
+const MASK_EYES = {
+  tragedy: { left: [-0.161, 0.133], right: [0.18, 0.144] },
+  comedy: { left: [-0.158, 0.15], right: [0.17, 0.15] },
+};
 // the room's light in each theme (the soft light from all round, the key, the exposure) and the
 // cursor's lamp (its gold, its strength where it is held)
 const STAGE = {
@@ -128,7 +134,7 @@ export class Masks {
 
     // the stone: the model's marble, matte with a soft sheen
     // (each its own copy of the marble, so each can fade on its own; the textures are shared)
-    this.masks = meshes.map((src) => {
+    this.masks = meshes.map((src, i) => {
       const m = new THREE.Mesh(src.geometry, src.material.clone());
       const mat = m.material;
       m.userData.shown = 1; // 1 out, 0 put away (a click turns it)
@@ -142,6 +148,9 @@ export class Masks {
       this.scene.add(m);
       // at Christmas, a Santa hat on each (src/scene/santaCap.js)
       if (isChristmas()) m.userData.cap = capOnTop(m, { share: 0.14, size: 1.05, rotation: [-0.1, 0, m === undefined ? 0 : -0.15] });
+      // at the New Year, party glasses on each, over its eyes (src/scene/partyGlasses.js: where the eyes
+      // are, found on the model by eye, in its own units; the arms short, behind the stone)
+      if (wearsGlasses()) m.userData.glasses = glassesOnFace(m, pointsOf(m), { ...MASK_EYES[i ? 'comedy' : 'tragedy'], temples: 0.5, onReady: () => this._wake?.() });
       return m;
     });
 
@@ -239,7 +248,8 @@ export class Masks {
     for (const m of this.masks) scale = Math.min(scale, (side * 2) / m.userData.aspect);
     // (at Christmas a little smaller, and drawn in from the edges, so that more than half of each
     // shows, its hat on: in about the same room)
-    const xmas = isChristmas();
+    // (and at the New Year, which keeps their size, the lights still there: the owner's call, 13 Dec)
+    const xmas = isChristmas() || isNewYear();
     if (xmas) scale *= 0.8;
     this.scale = Math.max(0, scale);
     const [tragedy, comedy] = this.masks;
@@ -318,6 +328,8 @@ export class Masks {
       if (mat.transparent !== see) { mat.transparent = see; mat.depthWrite = !see; mat.needsUpdate = true; }
       mat.opacity = u.fade;
       m.visible = u.fade > 0;
+      // (its glasses fade with it)
+      u.glasses?.traverse((o) => { if (o.isMesh && o.material.opacity !== u.fade) { o.material.transparent = see; o.material.opacity = u.fade; } });
     }
     this._draw();
     if (fading || before.distanceTo(this.glowAt) > 0.05 || Math.abs(p.on - was) > 0.001) this._wake();
@@ -336,6 +348,7 @@ export class Masks {
     document.documentElement.removeEventListener('pointerleave', this._onLeave);
     window.removeEventListener('resize', this._onResize);
     for (const m of this.masks) {
+      takeOff(m.userData.glasses);
       m.geometry.dispose();
       for (const k of ['map', 'normalMap']) m.material[k]?.dispose();
       m.material.dispose();

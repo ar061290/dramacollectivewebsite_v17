@@ -30,8 +30,13 @@ import gsap from 'gsap';
 import { VectorLogo } from './vectorLogo.js';
 import { LogoStar } from './star.js';
 import { hexToVec3, flattenStar } from './flat.js';
-import { santaCap, headTop, isChristmas } from './santaCap.js';
+import { santaCap, headTop, isChristmas, wearsGlasses } from './santaCap.js';
+import { glassesOnFace, partyGlasses } from './partyGlasses.js';
+import { LOGO_EYES } from './logoGlasses.js';
 import { LOGO_CAP } from './logoCap.js';
+
+// the muse's eyes, in her head bone's frame (statue-rig.glb, read off renders of the rig: _labtmp/ny-eyes)
+const MUSE_EYES = { forward: [1, 1.2, 1], up: [0, 1, 0], left: [-0.049, -0.002], right: [0.003, -0.002] };
 
 const DEG = Math.PI / 180;
 const DRAG_RAD_PER_PX = Math.PI / 420; // a 420 px drag turns the statue half way round
@@ -343,6 +348,8 @@ export class Stage {
     this.scene.add(this.turntable);
     // at Christmas, a Santa hat on her head (src/scene/santaCap.js)
     if (isChristmas()) this._wearCap();
+    // at New Year, the owner's 20/27 party glasses on her face instead (src/scene/partyGlasses.js)
+    else if (wearsGlasses()) this._wearGlasses();
 
     const matcapPixels = await matcaps;
     if (this.disposed) return;
@@ -493,6 +500,37 @@ export class Stage {
   }
 
   /**
+   * New Year: the party glasses on her face, held by her head's bone. Her eyes, read off the rig in
+   * that bone's own frame (as she is modelled: her face looks along [1, 1.2, 1] there; u across it,
+   * v up it, seen square on), and the stone of her face fitted under them (its points in the same
+   * frame, the arm's left out: it rises past her face as she lifts the mask).
+   */
+  _wearGlasses() {
+    const sk = this.skinned, bones = sk?.skeleton.bones ?? [];
+    const head = bones.find((b) => b.name === 'head') ?? bones.find((b) => /head/i.test(b.name));
+    if (!head) return;
+    this.turntable.updateMatrixWorld(true);
+    const geo = sk.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    const arm = new Set(bones.map((b, i) => (/arm|hand|clav/i.test(b.name) ? i : -1)).filter((i) => i >= 0));
+    const inv = new THREE.Matrix4().copy(head.matrixWorld).invert(), from = head.getWorldPosition(new THREE.Vector3());
+    const reach = this.statue.height * 0.13, v = new THREE.Vector3();
+    const each = (fn) => {
+      for (let i = 0; i < geo.attributes.position.count; i++) {
+        let a = 0;
+        for (let k = 0; k < 4; k++) if (arm.has(si.getComponent(i, k))) a += sw.getComponent(i, k);
+        if (a > 0.2) continue;
+        sk.getVertexPosition(i, v).applyMatrix4(sk.matrixWorld);
+        if (v.distanceTo(from) > reach) continue;
+        fn(v.applyMatrix4(inv));
+      }
+    };
+    const g = glassesOnFace(head, each, { ...MUSE_EYES, temples: 1.2, onReady: () => this.wake() });
+    if (!g) return;
+    g.traverse((o) => o.layers.enable(STATUE_LAYER));
+    this.glasses = g;
+  }
+
+  /**
    * Her hat, in her head's own frame (the head bone's: y up her skull, x out of her face, where she
    * presses the mask at the end; z across, ear to ear): worn back on
    * the crown, leant back, its tip hanging behind her head, so the brim is above her hairline and all of
@@ -511,11 +549,11 @@ export class Stage {
     this.cap.updateMatrixWorld(true);
   }
 
-  /** Where her hat is in the turntable's space (the pose as it stands): its place, turn and size. */
-  _capInTurntable() {
+  /** Where her hat (or her glasses) is in the turntable's space (the pose as it stands): its place, turn and size. */
+  _capInTurntable(o = this.cap) {
     this.turntable.updateWorldMatrix(true, false);
-    this.cap.updateWorldMatrix(true, false);
-    const m = new THREE.Matrix4().copy(this.turntable.matrixWorld).invert().multiply(this.cap.matrixWorld);
+    o.updateWorldMatrix(true, false);
+    const m = new THREE.Matrix4().copy(this.turntable.matrixWorld).invert().multiply(o.matrixWorld);
     const p = new THREE.Vector3(), q = new THREE.Quaternion(), k = new THREE.Vector3();
     m.decompose(p, q, k);
     return { p, q, k: k.x };
@@ -575,6 +613,95 @@ export class Stage {
     this._capV = new THREE.Vector3();
   }
 
+  /**
+   * New Year: the logo's glasses, made once with it: her two-lens pair (for the hop onto the mask face)
+   * and the three-lens pair it becomes, in the turntable, hidden till the morph; and the mark's three
+   * eyes laid into the turntable by the flat hand-over's own map (src/scene/logoGlasses.js).
+   */
+  _glassTheLogo({ svgToLocal, z }) {
+    const at = (x, y) => new THREE.Vector3(x, y, z).applyMatrix4(svgToLocal);
+    const o = at(0, 0), ex = at(1, 0).sub(o), ey = at(0, -1).sub(o);
+    const X = ex.normalize(), Y = ey.addScaledVector(X, -ey.dot(X)).normalize(), Z = new THREE.Vector3().crossVectors(X, Y);
+    const eyes = Object.fromEntries(Object.entries(LOGO_EYES).map(([k, [x, y]]) => [k, at(x, y)]));
+    const make = (lenses) => {
+      const g = partyGlasses({ lenses, temples: 0.3, onReady: () => this.wake() });
+      g.visible = false;
+      g.traverse((c) => {
+        c.layers.enable(STATUE_LAYER);
+        if (c.isMesh) for (const mat of [].concat(c.material)) { mat.transparent = true; mat.userData.cut = mat.alphaTest > 0; }
+      });
+      this.turntable.add(g);
+      return g;
+    };
+    this.logoGlasses = { two: make(2), three: make(3), eyes, Z };
+    this._lg = { F: new THREE.Vector3(), M: new THREE.Vector3(), C: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), q: new THREE.Quaternion(), m: new THREE.Matrix4() };
+  }
+
+  /**
+   * New Year, through the morph (as her hat at Christmas, _placeLogoCap): her glasses hop from her face
+   * onto the mask face's two eyes as her face changes (0.17-0.33) and ride there; as soon as the
+   * chiselled profile is made (0.38) they turn into the three-lens pair, its third lens growing out
+   * to the left, and spread to take in the profile's eye; from then on the three lenses keep to the
+   * three eyes, evenly spaced, so they get shorter as the faces close up into the logo (the owner's
+   * call, 13 Dec).
+   */
+  _placeLogoGlasses(m, t) {
+    const G = this.logoGlasses, V = this._lg, u = m.uniforms, fit = u.uFit.value, settle = u.uSettle.value, shift = u.uShift.value;
+    const place = (e, part, out) => out.copy(e).sub(u.uCenter.value).multiplyScalar(fit.w).add(V.a.set(fit.x, fit.y, fit.z)).addScaledVector(shift[part], settle);
+    place(G.eyes.face, 3, V.F); place(G.eyes.mask, 1, V.M); place(G.eyes.crescent, 1, V.C);
+    // a pair's turn: its lenses along `along`, facing out of the logo
+    const turn = (along) => {
+      V.x.copy(along).addScaledVector(G.Z, -along.dot(G.Z)).normalize();
+      V.y.crossVectors(G.Z, V.x);
+      return V.q.setFromRotationMatrix(V.m.makeBasis(V.x, V.y, G.Z));
+    };
+    const fade = (g, o) => {
+      g.visible = o > 0.002;
+      if (g.userData.o === o) return;
+      g.userData.o = o;
+      g.traverse((c) => {
+        if (!c.isMesh) return;
+        for (const mat of [].concat(c.material)) { mat.opacity = o; if (mat.userData.cut) mat.alphaTest = Math.max(0.01, 0.5 * o); }
+      });
+    };
+    const out = 0.115; // (its rim's back just clear of the logo's face, in lens steps)
+    const grow3 = smoothstep(0.37, 0.43, t), spread = smoothstep(0.4, 0.5, t);
+    // the two-lens pair, on the mask face's eyes (hopping there from her face)
+    const two = G.two;
+    fade(two, 1 - grow3);
+    if (two.visible) {
+      const k = V.C.distanceTo(V.M);
+      V.b.addVectors(V.M, V.C).multiplyScalar(0.5).addScaledVector(G.Z, out * k);
+      turn(V.c.subVectors(V.C, V.M));
+      const S = this._glassesStart, w = smoothstep(0.17, 0.33, t);
+      if (S) {
+        two.position.lerpVectors(S.p, V.b, w);
+        two.position.y += Math.sin(Math.PI * w) * S.k * 1.2;
+        two.quaternion.slerpQuaternions(S.q, V.q, w);
+        two.scale.setScalar(S.k * (k / S.k) ** w);
+      } else {
+        // (no glasses on her: they come as the mask is made)
+        two.position.copy(V.b);
+        two.quaternion.copy(V.q);
+        two.scale.setScalar(Math.max(0.001, w * k));
+      }
+    }
+    // the three-lens pair: its last two lenses on the mask face's eyes at first, then all three on the
+    // three eyes; while it comes in, squeezed to the two-lens pair's width about its right lens
+    const three = G.three;
+    fade(three, grow3);
+    if (three.visible) {
+      V.a.lerpVectors(V.M, V.b.addVectors(V.F, V.M).add(V.C).multiplyScalar(1 / 3), spread); // its middle
+      V.c.subVectors(V.C, V.M).lerp(V.y.subVectors(V.C, V.F).multiplyScalar(0.5), spread); // a lens step
+      const k = V.c.length(), sx = 0.55 + 0.45 * grow3;
+      V.b.copy(V.a).add(V.c).addScaledVector(V.c, -sx); // (its right lens kept where it is)
+      turn(V.c);
+      three.position.copy(V.b).addScaledVector(G.Z, out * k);
+      three.quaternion.copy(V.q);
+      three.scale.set(k * sx, k, k);
+    }
+  }
+
   _readPose(animations = []) {
     this.pose = [];
     const clip = animations.find((a) => a.name === 'Pose') ?? animations[0];
@@ -621,6 +748,7 @@ export class Stage {
       this._applyPose(1, 1);
       // (her hat where it sits at the end pose, the morph's first frame: src/scene/Stage.js _placeLogoCap)
       if (this.cap) this._capStart = this._capInTurntable();
+      if (this.glasses) this._glassesStart = this._capInTurntable(this.glasses);
       const hand = this.skinned.skeleton.bones.find((b) => /^hand/.test(b.name));
       const origin = this.turntable.worldToLocal(hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.13, 0)));
       const j = morphJob(this.skinned, this.turntable, { svgText, regions, center: c.toArray(), radius: this.statue.radius - MORPH.lift - 0.02, maxTriangles: triangles * 0.6, origin: origin.toArray() });
@@ -659,10 +787,12 @@ export class Stage {
     // the vector stand-in it hands over to at the end, laid exactly over it
     const flat = { svgToLocal: new THREE.Matrix4().fromArray(r.flat.svgToLocal), z: r.flat.z, outline: r.flat.outline };
     this.logoFlat = flat;
-    this.vector = new VectorLogo(svgText, { after: this.container, outline: flat.outline, cap: isChristmas() });
+    this.vector = new VectorLogo(svgText, { after: this.container, outline: flat.outline, cap: isChristmas(), glasses: wearsGlasses() });
     // at Christmas the logo she becomes wears a hat too, once it is whole, and keeps it on to the end:
     // the 3D hat until the vector takes over, then the vector's own drawing of it, in the same place
     if (isChristmas()) this._capTheLogo(flat);
+    // at New Year her glasses go over onto it, and become its three-lens pair (src/scene/logoGlasses.js)
+    else if (wearsGlasses()) this._glassTheLogo(flat);
     this.vector.setBehind(this.logoInFront === false);
     // before it hands over, the 3D logo goes flat (src/scene/flat.js): into the plane of its front
     // face, in the vector's gradient, which runs from the top of the SVG's box to its foot
@@ -864,11 +994,17 @@ export class Stage {
     this.turntable.position.y = this.statue.center.y * (1 - k);
     if (this.skinned) this.skinned.visible = !morphing;
     if (this.cap) this.cap.visible = !morphing;
+    if (this.glasses) this.glasses.visible = !morphing;
     // (her hat goes over onto the logo's mask as her face changes and rides with it (_placeLogoCap), and
     // stays on until the vector, wearing its own drawing of the same hat in the same place, takes over)
     if (this.logoCap) {
       this.logoCap.visible = morphing && !(this.vector && tr.vector >= FLAT_BY);
       if (this.logoCap.visible) this._placeLogoCap(m, tr.morph);
+    }
+    if (this.logoGlasses) {
+      const G = this.logoGlasses;
+      if (morphing && !(this.vector && tr.vector >= FLAT_BY)) this._placeLogoGlasses(m, tr.morph);
+      else G.two.visible = G.three.visible = false;
     }
     // the shadow map follows the shape and the turn
     const shape = `${statueYaw.toFixed(4)},${k.toFixed(4)},${tr.arm.toFixed(4)},${tr.head.toFixed(4)},${morphing ? tr.morph.toFixed(4) : 'statue'}`;
@@ -1337,6 +1473,8 @@ export class Stage {
     const r = this.renderer, mat = this.morph.mesh.material, flat = this.morph.uniforms.uFlat;
     const cw = mat.colorWrite, dw = mat.depthWrite, shadows = r.shadowMap.needsUpdate, fv = flat.value;
     const cap = this.logoCap, capOn = cap?.visible;
+    const lg = this.logoGlasses, lgOn = lg && [lg.two.visible, lg.three.visible];
+    if (lg) lg.two.visible = lg.three.visible = false; // (nor the black of its New Year glasses)
     mat.colorWrite = mat.depthWrite = true;
     flat.value = 0; // the lit stone, not its flat stand-in
     if (cap) cap.visible = false; // (nor the red of its Christmas hat, over its crown)
@@ -1344,6 +1482,7 @@ export class Stage {
     r.shadowMap.needsUpdate = shadows;
     mat.colorWrite = cw; mat.depthWrite = dw; flat.value = fv;
     if (cap) cap.visible = capOn;
+    if (lg) [lg.two.visible, lg.three.visible] = lgOn;
     // the mark's box on screen, in drawing-buffer pixels
     const { o, x, y } = this._vectorCorners();
     const xs = [o.x, x.x, y.x, x.x + y.x - o.x], ys = [o.y, x.y, y.y, x.y + y.y - o.y];

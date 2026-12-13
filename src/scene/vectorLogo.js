@@ -10,6 +10,7 @@
 // unseen.
 
 import { logoCapGroup } from './logoCap.js';
+import { logoGlassesGroup } from './logoGlasses.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -20,8 +21,9 @@ export class VectorLogo {
    * @param {Element} o.after  inserted right after this element (the WebGL layer)
    * @param {number} o.outline the 3D bevel's outward flare, SVG units: the vector is stroked by it
    * @param {boolean} [o.cap] Christmas: the logo's Santa hat, drawn flat where the 3D one sat (src/scene/logoCap.js)
+   * @param {boolean} [o.glasses] New Year: the logo's three-lens glasses, the photo of them where the 3D pair sat (src/scene/logoGlasses.js)
    */
-  constructor(svgText, { after, outline = 0, cap = false }) {
+  constructor(svgText, { after, outline = 0, cap = false, glasses = false }) {
     const src = new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement;
     const [, , w, h] = (src.getAttribute('viewBox') || '0 0 1230 1230').split(/[\s,]+/).map(Number);
     this.size = { w, h };
@@ -67,6 +69,11 @@ export class VectorLogo {
     if (cap) {
       // (above the mark; it keeps its own colours as the mark takes on the footer's; it pokes out of the box)
       svg.insertAdjacentHTML('beforeend', logoCapGroup());
+      svg.style.overflow = 'visible';
+    }
+    if (glasses) {
+      // (over the mark, in their own colours; their ends poke out of the box)
+      svg.insertAdjacentHTML('beforeend', logoGlassesGroup());
       svg.style.overflow = 'visible';
     }
     this.el = svg;

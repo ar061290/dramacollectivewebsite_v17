@@ -3,8 +3,15 @@
 // on her head, turning with her (src/scene/Stage.js), the logo she becomes wears one when it is whole,
 // and the publication's thinker wears one too (src/scene/thinker.js, src/scene/writerStatue.js).
 import * as THREE from 'three';
+import { hasGlasses } from '../season/nyYear.js';
 
 export const isChristmas = () => document.documentElement.dataset.season === 'christmas';
+// (the New Year, 26 December to 1 January: party glasses instead of hats, src/scene/partyGlasses.js; the
+// tinsel stays, as it is at Christmas)
+export const isNewYear = () => document.documentElement.dataset.season === 'newyear';
+export const isFestive = () => isChristmas() || isNewYear();
+// (the New Year with that year's glasses to wear: src/season/nyYear.js)
+export const wearsGlasses = () => isNewYear() && hasGlasses();
 
 /** A hat whose brim is `r` across (radius), standing on y = 0, bent over towards +x. */
 export function santaCap(r) {

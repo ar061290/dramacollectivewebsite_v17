@@ -79,9 +79,13 @@ async function boot() {
   if (document.documentElement.dataset.season === 'christmas') {
     import('./season/christmas.js').then((m) => { cleanups.push(m.setupChristmas({ reduced, arrivedVeiled })); }).catch((err) => console.warn('Christmas could not start.', err));
   }
+  // (at New Year, the curtain stays closed while fireworks or confetti go off on it: src/season/newyear.js)
+  const newYear = document.documentElement.dataset.season === 'newyear'
+    ? import('./season/newyear.js').then((m) => { cleanups.push(m.setupNewYear({ reduced, arrivedVeiled })); return m.curtainHeld(); }).catch((err) => console.warn('The New Year could not start.', err))
+    : null;
   const transitions = setupTransitions({ reduced });
   cleanups.push(transitions.dispose);
-  transitions.open(sleigh);
+  transitions.open(sleigh || (arrivedVeiled ? newYear : null));
   // one frame for the loader to be painted before the rest of the start-up (the sky, the WebGL probe and
   // the stage's import took the page's thread for a tenth of a second before the first frame could be
   // painted); in a background tab, where no frame comes, it goes on after a tenth of a second

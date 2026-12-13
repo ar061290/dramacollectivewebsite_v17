@@ -102,6 +102,10 @@ async function start(setup) {
   if (document.documentElement.dataset.season === 'christmas') {
     import('../season/christmas.js').then((m) => { cleanups.push(m.setupChristmas({ reduced, arrivedVeiled })); }).catch((err) => console.warn('Christmas could not start.', err));
   }
+  // (at New Year, the curtain stays closed while fireworks or confetti go off on it: src/season/newyear.js)
+  const newYear = document.documentElement.dataset.season === 'newyear'
+    ? import('../season/newyear.js').then((m) => { cleanups.push(m.setupNewYear({ reduced, arrivedVeiled })); return m.curtainHeld(); }).catch((err) => console.warn('The New Year could not start.', err))
+    : null;
 
   let sky = null;
   // pages hold their heavy work (three.js) until the curtain has parted, so it parts smoothly; the
@@ -157,7 +161,7 @@ async function start(setup) {
 
   // one frame for the page to settle, then the curtain parts
   await new Promise((r) => requestAnimationFrame(r));
-  await transitions.open(sleigh);
+  await transitions.open(sleigh || (arrivedVeiled ? newYear : null));
   mark('parted');
   window.dcUp = true;
   parted();

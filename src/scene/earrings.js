@@ -86,6 +86,12 @@ export const RETURN = { mass: 1, tension: 210, friction: 29, precision: 0.0005 }
 // the end) until it is out of sight, about 0.9 s later.
 export const LIFT = { mass: 1, tension: 0.1, friction: 0, precision: 0.0005 };
 const LIFT_TO = 2; // model units
+// New Year (iced out): slower down and up, and a while hanging between, so the diamonds can be seen
+// flashing (the owner's call, 13 Dec): the drop at about 0.6 of its speed with the same one jump (ζ 0.52),
+// then hanging until ICE_HANG s after it began, then eased up (ζ 1) and gone about 1.2 s later
+const ICE_DROP = { mass: 1, tension: 70, friction: 8.7, precision: 0.0005 };
+const ICE_RISE = { mass: 1, tension: 9, friction: 6, precision: 0.0005 };
+const ICE_HANG = 3.2; // s
 // model units: held on its way up, how far below the point held the pointer may go before the
 // earring is drawn back out after it (about 10 px at 540 px high)
 const SLACK = 0.03;
@@ -721,6 +727,49 @@ const STAGE = {
 // The finish laid over the model's own maps: all of it a touch glossier, the metal more so, and a
 // thin clear coat over everything so the stones read as polished stone (onyx, pearl, shell).
 const FINISH = { roughness: 0.9, metalGloss: 0.72, clearcoat: 0.4, clearcoatRoughness: 0.2, normal: 1 };
+// New Year (html[data-season="newyear"]): iced out, the owner's call. Wherever the map says metal it
+// is paved with small diamonds set in white platinum: a hex grid of round stones in the part's own
+// space (so they swing with it), each cut with a table and two rings of facets, turned and tipped
+// a little its own way, with a bead of metal between each three. Each facet shows one of the
+// stage's lamps or the dark of the house, as it happens to face (so the stones read as cut stones,
+// not as grey); a stone flashes white when a light glances off it straight at the eye, and here
+// and there one throws a four-pointed star. The eye all this is worked out for is taken as nearer
+// than the camera, so the flashes sweep across the stones as the earring comes down, swings and
+// goes back up; and the front lights wander a little, so a held earring still glitters whenever it
+// is drawn (no frame is drawn for that alone, to spare slow devices). All of it in the one pass,
+// without loops (measured on an Intel UHD 620 at 2x: about 2 ms more GPU time a frame, over about
+// 6, while an earring moves).
+const ICE = {
+  pitch: 0.018, // model units from stone to stone (about 6 px where an earring is 540 px tall)
+  stone: 0.43, // a stone's radius, in pitches (they all but touch)
+  bead: 0.1, // the bead of metal between three stones, in pitches
+  near: 0.3, // the eye, as a share of the camera's distance
+  spread: 0.7, // how far each stone is tipped its own way (how widely the flashes are spread)
+  // (13 Dec, the owner: "weird silver, not iced out": more of them flashing, brighter, with more fire,
+  // more stars, and the stones and the metal between them lighter)
+  sharp: 70, // how narrow a flash is (the higher, the fewer stones flash at once; a star's is wider)
+  glint: 11, // and how bright (before the tone mapping, which turns it white)
+  body: 0.32, // how much of the room a stone's facets mirror (the rest is the stage's lamps, or dark)
+  facets: 1.35, // how bright a facet facing a lamp is
+  flare: 5, // pitches: the cell of the coarser grid in each of which one stone may throw a star
+  arm: 3, // pitches: how far a star's points reach (inside its cell)
+  star: 15, // and how bright it is
+  fire: [0.4, 0.85], // the share of stones whose flash has the stone's colours in it, and how much
+  // in each theme, how bright the facets are (on the dark page they can be brighter and still be
+  // outshone by the flashes) and the flashes and stars
+  gain: { dark: [1.4, 1], light: [1, 1.1] },
+};
+// The stage's lights the diamonds flash with, in the camera's space (it is never turned; +z toward
+// the eye): two front-of-house spots, high on the left and lower on the right, and the footlights
+// below, each as bright as `power` and wandering this far about its place at these speeds (rad/s);
+// and the light overhead, which only the facets show (the rest of the rig is iceLamps, in the shader).
+const ICE_LIGHTS = {
+  front: [[-0.3, 0.45, 1], [0.42, 0.2, 1], [0.05, -0.4, 1]],
+  power: [1, 0.8, 0.7],
+  wander: 0.3,
+  speeds: [[1.4, 1], [1.2, 1.5], [0.9, 1.9]],
+  top: [0.05, 1, 0.3],
+};
 // The cursor's lamp: how far in front of the earring it is held, how far its light reaches (model
 // units), and how quickly it eases after the pointer.
 const GLOW = { ahead: 0.2, reach: 0.75, ease: 12 };
@@ -804,6 +853,11 @@ export class Earrings {
     this.scene.add(this.key, this.key.target, this.rim, this.rim.target, this.hemi, this.glow);
 
     this.metalGloss = { value: FINISH.metalGloss };
+    // New Year's diamonds: read once, as the shaders are made (the season is set before the page is drawn)
+    this.iced = document.documentElement.dataset.season === 'newyear';
+    this.iceGain = { value: new THREE.Vector2(...ICE.gain.dark) };
+    this.iceLights = ICE_LIGHTS.front.map(() => ({ value: new THREE.Vector3() }));
+    this._iceLights(0);
     this.earrings = {};
     for (const name of ['moon', 'sun']) {
       const group = gltf.scene.getObjectByName(name);
@@ -929,8 +983,173 @@ export class Earrings {
         '#include <metalnessmap_fragment>\n\troughnessFactor *= mix(1.0, uMetalGloss, metalnessFactor);\n\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.76, 0.33) * (0.45 + 0.75 * dot(diffuseColor.rgb, vec3(0.3333))), uGold * metalnessFactor);',
       );
     };
+    // at New Year the diamonds are laid over that (the rest of the year its shader is as it was)
+    if (this.iced) {
+      const plain = m.onBeforeCompile;
+      m.onBeforeCompile = (s) => { plain(s); this._ice(s); };
+    }
     src.dispose();
     return m;
+  }
+
+  /** New Year: where the stage's front lights are at `t` s, each wandering a little about its place. */
+  _iceLights(t) {
+    const { front, wander, speeds } = ICE_LIGHTS;
+    this.iceLights.forEach((u, i) => {
+      const [a, b] = speeds[i];
+      u.value.set(front[i][0] + wander * Math.sin(a * t + i), front[i][1] + wander * Math.cos(b * t + i), front[i][2]).normalize();
+    });
+  }
+
+  /** New Year: the metal paved with diamonds that flash as it moves (ICE). */
+  _ice(s) {
+    s.uniforms.uIceGain = this.iceGain;
+    this.iceLights.forEach((u, i) => { s.uniforms[`uIceL${i + 1}`] = u; });
+    const f = (v) => v.toFixed(4);
+    const varyings = 'varying vec3 vIcePos;\nvarying vec3 vIceNrm;\nvarying vec3 vIceAx;\nvarying vec3 vIceAy;\nvarying vec3 vIceAz;\n';
+    // the part's own position and normal, and its axes in the camera's space (one part is rigid)
+    s.vertexShader = `${varyings}${s.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n\tvIcePos = position;\n\tvIceNrm = normal;\n\tvIceAx = normalMatrix[0];\n\tvIceAy = normalMatrix[1];\n\tvIceAz = normalMatrix[2];',
+    );
+    const { top, power: w } = ICE_LIGHTS;
+    const head = `${varyings}uniform vec2 uIceGain;
+uniform vec3 uIceL1;
+uniform vec3 uIceL2;
+uniform vec3 uIceL3;
+#define ICE_PITCH ${f(ICE.pitch)}
+#define ICE_R ${f(ICE.stone)}
+#define ICE_BEAD ${f(ICE.bead)}
+#define ICE_NEAR ${f(ICE.near)}
+#define ICE_SPREAD ${f(ICE.spread)}
+#define ICE_SHARP ${f(ICE.sharp)}
+#define ICE_GLINT ${f(ICE.glint)}
+#define ICE_BODY ${f(ICE.body)}
+#define ICE_FACETS ${f(ICE.facets)}
+#define ICE_FLARE ${f(ICE.flare)}
+#define ICE_ARM ${f(ICE.arm)}
+#define ICE_STAR ${f(ICE.star)}
+#define ICE_TOP normalize(vec3(${f(top[0])}, ${f(top[1])}, ${f(top[2])}))
+// three numbers from 0 to 1 for a stone (Dave Hoskins' hash, without sines)
+vec3 iceHash(vec2 p) {
+	vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.xxy + q.yzz) * q.zyx);
+}
+// the rest of the rig, as seen in direction r: a lattice of lamps over the sky (1 at each lamp), so
+// that a stone turned anywhere may catch one
+float iceLamps(vec3 r) {
+	return max(sin(r.x * 9.0 + r.z * 4.0) * sin(r.y * 9.0 + r.z * 3.0), 0.0);
+}
+// how brightly a stone flashes (the higher k, the narrower its flash): its own axis (the surface's,
+// tipped by r2), and the stage's front lights and its other lamps glancing off it toward the eye e
+float iceGlint(vec3 r2, vec3 n, vec3 t, vec3 b, vec3 e, float k) {
+	vec3 r = reflect(-e, normalize(n + (t * (r2.x - 0.5) + b * (r2.y - 0.5)) * ICE_SPREAD));
+	return ${f(w[0])} * pow(max(dot(r, uIceL1), 0.0), k) + ${f(w[1])} * pow(max(dot(r, uIceL2), 0.0), k) + ${f(w[2])} * pow(max(dot(r, uIceL3), 0.0), k)
+		+ 0.8 * pow(iceLamps(r), k * 0.15);
+}
+`;
+    const pave = `
+	// ---- iced out (New Year): the metal paved with diamonds ----
+	float iceAmt = smoothstep(0.35, 0.7, metalnessFactor);
+	// the stones lie in the plane the surface faces most (its faces: x y; its edges: z y or x z)
+	vec3 iceA = abs(vIceNrm);
+	vec2 iceP; vec3 iceAxU, iceAxV, iceAxN; float icePl;
+	if (iceA.z >= iceA.x && iceA.z >= iceA.y) { iceP = vIcePos.xy; iceAxU = vIceAx; iceAxV = vIceAy; iceAxN = vIceAz; icePl = 0.0; }
+	else if (iceA.x >= iceA.y) { iceP = vIcePos.zy; iceAxU = vIceAz; iceAxV = vIceAy; iceAxN = vIceAx; icePl = 1.0; }
+	else { iceP = vIcePos.xz; iceAxU = vIceAx; iceAxV = vIceAz; iceAxN = vIceAy; icePl = 2.0; }
+	// the nearest stone of a hex-packed grid (two offset grids: the nearer centre), stones one pitch apart
+	vec2 iceQ = iceP / ICE_PITCH;
+	const vec2 iceS = vec2(1.0, 1.7320508);
+	vec4 iceC = floor(vec4(iceQ, iceQ - 0.5 * iceS) / iceS.xyxy) + 0.5;
+	vec4 iceH = vec4(iceQ - iceC.xy * iceS, iceQ - (iceC.zw + 0.5) * iceS);
+	bool iceFirst = dot(iceH.xy, iceH.xy) < dot(iceH.zw, iceH.zw);
+	vec2 iceD = iceFirst ? iceH.xy : iceH.zw;
+	vec2 iceId = (iceFirst ? iceC.xy : iceC.zw + 0.5) + icePl * 61.0;
+	vec3 iceR1 = iceHash(iceId);
+	vec3 iceR2 = iceHash(iceId + iceR1.zx * 37.0 + 11.0);
+	// pitches to a pixel: a stone under about 15 px across is drawn more and more as its table alone
+	// (one face, lit or not), so that its facets do not turn to noise a pixel apart
+	float icePx = length(fwidth(vIcePos)) / ICE_PITCH;
+	float iceFine = 1.0 - smoothstep(0.1, 0.2, icePx);
+	float iceAa = max(icePx, 0.02);
+	float iceRho = length(iceD) / ICE_R;
+	float iceIn = 1.0 - smoothstep(1.0 - iceAa / ICE_R, 1.0 + iceAa / ICE_R, iceRho);
+	// the facets: a flat table, eight facets round it, sixteen round those, the cut turned at random
+	// (each ring's tilt as its sine and cosine: 0, 26 and 43 degrees)
+	float iceAng = atan(iceD.y, iceD.x);
+	float iceRot = iceR1.x * 6.2831853;
+	float iceStep = iceRho < 0.74 ? 0.7853982 : 0.3926991;
+	float iceAc = iceRot + (floor((iceAng - iceRot) / iceStep) + 0.5) * iceStep;
+	vec2 iceTilt = iceRho < 0.4 ? vec2(0.0, 1.0) : (iceRho < 0.74 ? vec2(0.435, 0.9004) : vec2(0.6816, 0.7317));
+	// and the whole stone tipped its own way (further, when only its table is drawn, so that the
+	// stones beside it are lit or not as they happen to be, not together)
+	vec3 iceF = vec3(vec2(cos(iceAc), sin(iceAc)) * iceTilt.x * iceFine + (iceR2.xy - 0.5) * mix(0.9, 0.5, iceFine), iceTilt.y);
+	// the stones are set on the smooth surface (not on the hammering of the map), so that a stone,
+	// and its star, flashes whole; the plane's axes on it, in the camera's space
+	vec3 iceN0 = nonPerturbedNormal;
+	vec3 iceT = normalize(iceAxU - iceN0 * dot(iceAxU, iceN0));
+	vec3 iceB = cross(iceN0, iceT);
+	iceB = dot(iceB, iceAxV) < 0.0 ? -iceB : iceB;
+	vec3 iceFN = normalize(iceT * iceF.x + iceB * iceF.y + iceN0 * iceF.z);
+	// a stone's girdle (its rim) shows dark: it is what tells one stone from the next
+	float iceSeat = 1.0 - 0.75 * smoothstep(0.76, 0.98, iceRho);
+	// the bead between three stones (at the corners of a stone's cell)
+	float iceBa = floor((iceAng - 0.5235988) / 1.0471976 + 0.5) * 1.0471976 + 0.5235988;
+	vec2 iceBd = (iceD - 0.5773503 * vec2(cos(iceBa), sin(iceBa))) / ICE_BEAD;
+	float iceBr = length(iceBd);
+	float iceBead = (1.0 - smoothstep(1.0 - iceAa / ICE_BEAD, 1.0 + iceAa / ICE_BEAD, iceBr)) * (1.0 - iceIn);
+	vec3 iceBN = normalize(iceT * iceBd.x + iceB * iceBd.y + iceN0 * sqrt(max(1.0 - iceBr * iceBr, 0.05)));
+	// the eye, nearer than the camera (the lights are the stage's, ICE_LIGHTS)
+	vec3 iceE = normalize(vec3(vViewPosition.xy, vViewPosition.z * ICE_NEAR));
+	// each facet shows one of the rig's lamps, or the light overhead, if it faces it, and the house's
+	// dark if not (the front lights are kept for the flashes, below: here they would light whole
+	// patches of neighbouring stones at once, and drown the flashes in them)
+	vec3 iceRf = reflect(-iceE, iceFN);
+	float iceLit = smoothstep(0.35, 0.7, iceLamps(iceRf)) + 0.5 * smoothstep(0.8, 0.92, dot(iceRf, ICE_TOP));
+	// a stone too small for its facets to be drawn shows them on the whole: some lit, some not,
+	// more or fewer as it happens to be cut (not all dark, or all lit, as its table alone would be)
+	iceLit = mix(0.05 + 0.25 * iceR1.y + 0.4 * iceLit, iceLit, iceFine);
+	// the flash, and its colour: most white, some with a little of the stone's fire
+	float iceGl = iceGlint(iceR2, iceN0, iceT, iceB, iceE, ICE_SHARP);
+	vec3 iceFire = mix(vec3(1.0), 0.6 + 0.4 * cos(6.2831853 * (iceR1.z + vec3(0.0, 0.33, 0.67))), step(1.0 - ${f(ICE.fire[0])}, iceR1.y) * ${f(ICE.fire[1])});
+	// the star: in each cell of a coarser grid the stone nearest a point near its middle may throw
+	// one, when it flashes (the same flash its own stone shows, a little more readily): a small hot
+	// core, four long points as thin as a pixel allows and four short ones between them, all
+	// fading out before the cell's edge
+	vec2 iceFc = floor(iceQ / ICE_FLARE);
+	vec2 iceFp = (iceFc + 0.5 + (iceHash(iceFc + icePl * 31.0 + 7.0).xy - 0.5) * 0.2) * ICE_FLARE;
+	vec4 iceFC = floor(vec4(iceFp, iceFp - 0.5 * iceS) / iceS.xyxy) + 0.5;
+	vec4 iceFH = vec4(iceFp - iceFC.xy * iceS, iceFp - (iceFC.zw + 0.5) * iceS);
+	vec2 iceFid = dot(iceFH.xy, iceFH.xy) < dot(iceFH.zw, iceFH.zw) ? iceFC.xy : iceFC.zw + 0.5;
+	vec2 iceFv = iceQ - iceFid * iceS; // from that stone's centre, in pitches
+	vec2 iceFk = iceFid + icePl * 61.0;
+	// (worked out on the plane the stones lie in, not the surface under each pixel, so that the whole
+	// star, which spans a curve, comes and goes as one)
+	iceAxN = dot(iceAxN, iceN0) < 0.0 ? -iceAxN : iceAxN;
+	float iceFg = iceGlint(iceHash(iceFk + iceHash(iceFk).zx * 37.0 + 11.0), iceAxN, iceAxU, iceAxV, iceE, ICE_SHARP * 0.12);
+	float iceWide = max(0.03, icePx * 0.45);
+	vec2 iceFo = abs(iceFv);
+	vec2 iceAlong = 1.0 - min(iceFo / ICE_ARM, 1.0);
+	vec2 iceAcross = exp(-(iceFo * iceFo) / (iceWide * iceWide));
+	vec2 iceFd = abs(vec2(iceFv.x + iceFv.y, iceFv.x - iceFv.y)) * 0.7071068;
+	vec2 iceDAlong = 1.0 - min(iceFd / (ICE_ARM * 0.45), 1.0);
+	vec2 iceDAcross = exp(-(iceFd * iceFd) / (iceWide * iceWide));
+	float iceStar = smoothstep(0.15, 0.7, iceFg) * (0.6 * (iceAlong.x * iceAlong.x * iceAcross.y + iceAlong.y * iceAlong.y * iceAcross.x)
+		+ 0.2 * (iceDAlong.x * iceDAlong.x * iceDAcross.y + iceDAlong.y * iceDAlong.y * iceDAcross.x) + exp(-dot(iceFo, iceFo) * 8.0));
+	totalEmissiveRadiance += iceAmt * (uIceGain.x * iceIn * iceLit * ICE_FACETS * iceSeat + uIceGain.y * (iceIn * iceGl * ICE_GLINT * iceFire + iceStar * ICE_STAR));
+	// the finish: the stones mirrors of the room, faintly (their light is above), between them
+	// platinum, the beads glossier
+	vec3 iceN = mix(mix(normal, iceBN, iceBead), iceFN, iceIn);
+	normal = normalize(mix(normal, iceN, iceAmt));
+	diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.83, 0.88), vec3(0.92, 0.95, 1.0) * ICE_BODY * iceSeat, iceIn), iceAmt);
+	roughnessFactor = mix(roughnessFactor, mix(mix(0.32, 0.18, iceBead), 0.05, iceIn), iceAmt);
+	metalnessFactor = mix(metalnessFactor, 1.0, iceAmt);
+`;
+    s.fragmentShader = `${head}${s.fragmentShader}`
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${pave}`)
+      // no clear coat over the stones: it would wash them over with one sheen
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n\tmaterial.clearcoat *= 1.0 - iceAmt;\n#endif');
   }
 
   /** Compile the shaders and upload the textures ahead of the first drop (off the main thread where the browser can). */
@@ -958,6 +1177,7 @@ export class Earrings {
     this.scene.environmentIntensity = s.env;
     this.glow.color.copy(tokenColor(this.theme === 'light' ? '--gold-600' : '--gold-300'));
     this.renderer.toneMappingExposure = s.exposure;
+    this.iceGain.value.set(...ICE.gain[this.theme]);
     this.dirty = true;
   }
 
@@ -1031,7 +1251,7 @@ export class Earrings {
       e.spring.jump(hidden);
       e.rig.pose(this.anchor.x, this._ay(e) + hidden, this.anchor.z, this.reduced ? null : this._fold(e.rig));
     }
-    e.spring.to(0, DROP);
+    e.spring.to(0, this.iced ? ICE_DROP : DROP);
     e.clock = 0;
     e.state = 'out';
     e.landed = false;
@@ -1041,7 +1261,7 @@ export class Earrings {
 
   /** An earring goes on up from its landing's jump, on its own (LIFT), at the speed it has. */
   _lift(e) {
-    e.spring.to(this._hidden(e) + LIFT_TO, LIFT);
+    e.spring.to(this._hidden(e) + (this.iced ? 0.3 : LIFT_TO), this.iced ? ICE_RISE : LIFT);
     e.state = 'lifting';
   }
 
@@ -1191,7 +1411,8 @@ export class Earrings {
           const held = this.held?.earring === e;
           if (e.state === 'out' && !e.landed && e.offset <= 0 && e.spring.velocity < 0) e.landed = true;
           // landed, it jumps back up, and once that jump has stopped gathering speed it goes on up
-          if (e.state === 'out' && e.landed && !held && e.spring.velocity > 0 && e.spring.velocity <= speed) this._lift(e);
+          // (iced out: it hangs a while first, ICE_HANG)
+          if (e.state === 'out' && e.landed && !held && (this.iced ? e.clock >= ICE_HANG : e.spring.velocity > 0 && e.spring.velocity <= speed)) this._lift(e);
           else if (e.state === 'lifting' && held) this._pullOut(e);
           if ((e.state === 'lifting' || e.state === 'rising') && e.offset >= this._hidden(e)) this.hide(e.name);
         }
@@ -1226,6 +1447,7 @@ export class Earrings {
   render() {
     if (!this.dirty || this.lost) return;
     this.dirty = false;
+    if (this.iced) this._iceLights(performance.now() / 1000);
     this.renderer.render(this.scene, this.camera);
   }
 

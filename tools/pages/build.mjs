@@ -196,6 +196,8 @@ const head = () => `${FIELD}<link rel="icon" href="./assets/brand/mark-gold-144.
       var sd = new Date(), smo = sd.getMonth(), sda = sd.getDate();
       var sn = sp ? (sp === 'off' ? '' : sp) : smo === 11 && sda <= 25 ? 'christmas' : (smo === 11 || (smo === 0 && sda === 1)) ? 'newyear' : '';
       if (sn === 'christmas' || sn === 'newyear') document.documentElement.dataset.season = sn;
+      // (at New Year, the metal of the bands, gold or silver, picked afresh each time a page loads: newyear.css)
+      if (sn === 'newyear') document.documentElement.dataset.nyMetal = Math.random() < 0.5 ? 'gold' : 'silver';
     } catch (e) {}
     // the theme before the first paint: ?theme=light or ?theme=dark in the address, for this tab from
     // here on (?theme=auto forgets it), else the visitor's saved choice, else the dark theatre. At

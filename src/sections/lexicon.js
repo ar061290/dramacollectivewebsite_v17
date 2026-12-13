@@ -21,6 +21,7 @@ import { fields, buildField, takeField } from './lexiconFields.js';
 import { SWELL, MELT, EDGE, smooth, placed, between } from './lexiconMorph.js';
 import { probeWebGL, prefersStatic, readToken, phoneTier, liteTier } from '../util/env.js';
 import { currentTheme } from '../ui/theme.js';
+import { nyYear } from '../season/nyYear.js';
 
 gsap.registerPlugin(ScrollTrigger, DrawSVGPlugin);
 
@@ -133,6 +134,23 @@ function fitEm(ppu, ringAt, still) {
   return em * FIT;
 }
 
+// New Year (html[data-season="newyear"]): the year round the ring, its first figure left of it and its last
+// two right of it, so the ring reads as the year's 0 ("2 O 27", the owner's call, 13 Dec), outlined in the
+// line-work's gold. Sized once for the stage (as large as fits beside the ring all the way along, clear of
+// the scale), then carried with the ring as it turns and draws back by transforms alone.
+const YEAR = { cap: 0.7, height: 0.62, gap: 0.012, margin: 14 }; // the figures' height in ems; their most, of the upright ring's; the gap to the ring (tan units, at scale 1); px from the stage's edge
+function yearRound(lines) {
+  if (document.documentElement.dataset.season !== 'newyear') return null;
+  const y = String(nyYear());
+  if (y.length !== 4 || y[1] !== '0') return null;
+  const el = document.createElement('div');
+  el.className = 'lexicon__year';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<span class="lexicon__year-l">${y[0]}</span><span class="lexicon__year-r">${y.slice(2)}</span>`;
+  lines.append(el);
+  return { el, l: el.firstChild, r: el.lastChild, k: 0, top: 1, gap: 0, fit: false, roomL: 0, roomR: 0, emL: 0, emR: 0, shown: '' };
+}
+
 // ---- the gold line-work (units: 1000 to half a tan unit of the ring's image) ----
 
 const STAR = 'M0 -10C1 -2 2 -1 10 0 2 1 1 2 0 10 -1 2 -2 1 -10 0 -2 -1 -1 -2 0 -10Z'; // the site's star
@@ -235,6 +253,7 @@ export function setupLexicon(host, { reduced, opened, onTheme }) {
     middle: lines.querySelector('.lexicon__layer--middle'),
     construct: lines.querySelector('.lexicon__layer--construct'),
   };
+  const year = yearRound(lines);
   const drawn = gsap.utils.toArray(lines.querySelectorAll('.ins-draw'));
   const faded = gsap.utils.toArray(lines.querySelectorAll('.ins-fade, .ins-star, .ins-dot'));
 
@@ -264,6 +283,31 @@ export function setupLexicon(host, { reduced, opened, onTheme }) {
     stage.style.setProperty('--ins-px', `${(unit * 1280).toFixed(1)}px`);
     stage.style.setProperty('--hair', (1 / unit).toFixed(3)); // one CSS pixel, in line-work units
     ring?.set({ ppu, cx: HOLE.cx, cy: HOLE.cy });
+    if (year) {
+      // how wide its figures are (ems), and the largest size that fits beside the ring all the way along
+      const cs = getComputedStyle(year.l);
+      const m = document.createElement('canvas').getContext('2d');
+      m.font = `${cs.fontStyle} ${cs.fontWeight} 100px ${cs.fontFamily}`;
+      const emL = m.measureText(year.l.textContent).width / 100, emR = m.measureText(year.r.textContent).width / 100;
+      const sideR = beside ? side.getBoundingClientRect().right + 18 : YEAR.margin;
+      // (a portrait stage has no room beside the ring until it has drawn back: there the figures are sized
+      // for the last part of the section, and shown once they fit)
+      const tucked = h > w;
+      const roomL = (w / 2 - sideR) / ppu, roomR = (w / 2 - YEAR.margin) / ppu, gap = YEAR.gap;
+      let k = (YEAR.height * 2 * OUTER.b) / YEAR.cap, top = 0;
+      for (let n = 0; n <= 40; n++) {
+        const { spin, scale } = ringAt(n / 40);
+        top = Math.max(top, scale);
+        if (tucked && n < 30) continue;
+        const ext = scale * Math.hypot(OUTER.a * Math.cos(spin), OUTER.b * Math.sin(spin));
+        k = Math.min(k, (roomR - ext - scale * gap) / (emR * scale), (roomL - ext - scale * gap) / (emL * scale));
+      }
+      Object.assign(year, { k: Math.max(0, k), top: top || 1, gap, fit: tucked, roomL, roomR, emL, emR, shown: '' });
+      // drawn at its largest (never scaled up, so never soft), and scaled down with the ring
+      const fs = year.k * year.top * ppu;
+      year.el.style.fontSize = `${fs.toFixed(1)}px`;
+      year.el.hidden = fs < 30;
+    }
     apply(progress, true);
   };
 
@@ -318,6 +362,18 @@ export function setupLexicon(host, { reduced, opened, onTheme }) {
     const s4 = Math.round(scale * 10000) / 10000;
     stillTo.scaleX(s4);
     stillTo.scaleY(s4);
+    if (year && year.k) {
+      const x = (scale * (Math.hypot(OUTER.a * Math.cos(spin), OUTER.b * Math.sin(spin)) + year.gap) * ppu).toFixed(1), z = (scale / year.top).toFixed(4);
+      year.l.style.transform = `translate(${-x}px, -50%) scale(${z})`;
+      year.r.style.transform = `translate(${x}px, -50%) scale(${z})`;
+      if (year.fit) {
+        // (shown as there comes to be room for them, px to spare either side)
+        const ext = scale * (Math.hypot(OUTER.a * Math.cos(spin), OUTER.b * Math.sin(spin)) + year.gap);
+        const spare = Math.min(year.roomL - ext - year.emL * year.k * scale, year.roomR - ext - year.emR * year.k * scale) * ppu;
+        const o = Math.min(1, Math.max(0, (spare + 2) / 18)).toFixed(2);
+        if (o !== year.shown) { year.el.style.opacity = o; year.shown = o; }
+      } else if (year.shown !== '1') { year.el.style.opacity = ''; year.shown = '1'; }
+    }
     const at = wordAt(p);
     if (at.word !== shown || force) {
       shown = at.word;
@@ -372,6 +428,8 @@ export function setupLexicon(host, { reduced, opened, onTheme }) {
   ro.observe(stage);
   cleanups.push(() => ro.disconnect());
   layout();
+  // (the year's figures are measured in the display face: again once it has come)
+  if (year) document.fonts?.ready.then(() => { if (!gone) layout(); });
 
   // ---- after the curtain, in the page's idle moments: the marble ring, then the words' fields ----
   // Nothing here runs while the page is busy, so the top of the page answers as soon as the

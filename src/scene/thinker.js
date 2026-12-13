@@ -29,7 +29,8 @@
 // only when something has moved, and at about 30 frames a second unless it is being turned. If the
 // browser drops its WebGL context, the still picture comes back until the context is restored.
 import * as THREE from 'three';
-import { capOnTop, isChristmas, snowAtFoot } from './santaCap.js';
+import { capOnTop, isChristmas, wearsGlasses, snowAtFoot } from './santaCap.js';
+import { glassesOnFace, pointsOf, takeOff } from './partyGlasses.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -574,6 +575,8 @@ export class Thinker {
     // at Christmas, a Santa hat on his head (src/scene/santaCap.js)
     // and a drift of snow round his rock (the owner's call, 11 Dec)
     if (isChristmas()) { this.cap = capOnTop(this.mesh); this.snow = snowAtFoot(this.mesh, foot); }
+    // at the New Year, party glasses (src/scene/partyGlasses.js; his eyes, found on the model by eye)
+    if (wearsGlasses()) this.glasses = glassesOnFace(this.mesh, pointsOf(this.mesh), { left: [0.0567, 1.7367], right: [0.1733, 1.7033], temples: 1.3, onReady: () => this._wake() });
     // the floor's light and shadow are centred under the rock
     this._buildFloor(foot);
 
@@ -968,6 +971,7 @@ export class Thinker {
   dispose() {
     this.disposed = true;
     this.running = false;
+    takeOff(this.glasses);
     if (this.press?.mode === 'turn') { document.documentElement.classList.remove('is-grabbing'); this.onTurn(false); }
     this.press = null;
     gsap.killTweensOf(this.yaw);

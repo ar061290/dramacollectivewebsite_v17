@@ -243,7 +243,8 @@ void main() {
   vec3 c = min(vCol * (core * (0.55 + 0.45 * vGlow) + halo * vGlow) + core * 0.25 * vGlow, vec3(1.0));
   outColor = vec4(c, core); // (premultiplied: the glow added over what is behind it)
 }`;
-const LIGHT_COLS = [[1.0, 0.86, 0.6], [1.0, 0.2, 0.24]];
+// (warm white and red at Christmas; at the New Year warm white and gold, as the page's own string: src/season/lights.js)
+const LIGHT_COLS = document.documentElement.dataset.season === 'newyear' ? [[1.0, 0.95, 0.86], [1.0, 0.79, 0.24]] : [[1.0, 0.86, 0.6], [1.0, 0.2, 0.24]];
 /** The string: its lights ([along, number, phase], colours) and its wire's stretches ([start, along, sag], two points a line). */
 function lightString(lite) {
   const step = lite ? LIGHT_STEP * 1.35 : LIGHT_STEP;
@@ -361,7 +362,7 @@ export function setupSpirals(ctx) {
   const U = loc(ribbonP, ['uMVP', 'uRibbon', 'uTex', 'uInside', 'uBg']);
   const S = shadowP ? loc(shadowP, ['uMVP', 'uRibbon']) : null;
   // (the tinsel, at Christmas: its own program and strands; without them, the spirals as ever)
-  const tinselP = document.documentElement.dataset.season === 'christmas' ? program(TINSEL_VERT, TINSEL_FRAG) : null;
+  const tinselP = /^(christmas|newyear)$/.test(document.documentElement.dataset.season || '') ? program(TINSEL_VERT, TINSEL_FRAG) : null;
   let tinsel = null;
   if (tinselP) {
     const t = tinselStrands(lite);

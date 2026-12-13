@@ -24,7 +24,8 @@
 // only when something has moved (every frame while the view is moving, else at most 30 a second).
 // If the browser drops its WebGL context, the still picture comes back until the context returns.
 import * as THREE from 'three';
-import { capOnTop, isChristmas } from './santaCap.js';
+import { capOnTop, isChristmas, wearsGlasses } from './santaCap.js';
+import { glassesOnFace, pointsOf, takeOff } from './partyGlasses.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -48,6 +49,13 @@ export const WRITER_MODEL = {
 };
 // the cover on its book (the `cover` option's default): the October issue's, as the page's own
 const COVER = new URL('../../assets/publication/cover-october-2026.webp', import.meta.url).href;
+
+// the New Year: where the eyes of the two masks she wears are (statue space, across and up as seen from in
+// front: tragedy's, then comedy's), for each of the two models
+const MASK_EYES = [
+  [{ left: [-0.028, 1.58], right: [0.04, 1.608] }, { left: [0.104, 1.582], right: [0.168, 1.548] }], // writer-statue
+  [{ left: [-0.05, 1.4655], right: [0.0106, 1.4908] }, { left: [0.0759, 1.468], right: [0.139, 1.438] }], // writer-statue-pen
+];
 
 const DEG = Math.PI / 180;
 const HEIGHT = 2; // the model's height, its base on y = 0 (as made)
@@ -719,6 +727,12 @@ export class WriterStatue {
         ? capOnTop(this.mesh, { at: [(mk.min[0] + mk.max[0]) / 2, mk.max[1], (mk.min[2] + mk.max[2]) / 2 - 0.03], near: 0.17, size: 0.95, rotation: [-0.2, 0.3, -0.12] })
         : capOnTop(this.mesh, { axis: 0.12 });
     }
+    // at the New Year, party glasses on both the masks she wears for a face (src/scene/partyGlasses.js; their
+    // eyes found on each model by eye: MASK_EYES, the pair nearest the middle of the model's masks)
+    const mc = this.measures?.masks?.centre;
+    const off = (pair) => { const e = pair.flatMap((p) => [p.left, p.right]); return Math.hypot(e.reduce((a, q) => a + q[0], 0) / 4 - mc[0], e.reduce((a, q) => a + q[1], 0) / 4 - mc[1]); };
+    const eyes = wearsGlasses() && mc && MASK_EYES.reduce((best, pair) => (off(pair) < off(best) ? pair : best));
+    if (eyes) this.glasses = eyes.map((e) => glassesOnFace(this.mesh, pointsOf(this.mesh), { ...e, temples: 0.4, gap: 0.05, onReady: () => this._wake() })).filter(Boolean);
     this._buildFloor();
 
     this._resize();
@@ -1127,6 +1141,7 @@ export class WriterStatue {
   dispose() {
     this.disposed = true;
     this.running = false;
+    this.glasses?.forEach(takeOff);
     gsap.killTweensOf(this.day);
     this.renderer.setAnimationLoop(null);
     this.ro.disconnect();

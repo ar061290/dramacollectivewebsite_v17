@@ -49,10 +49,11 @@ const ORDERS = [[gifts, snowman, tree], [snowman, tree, gifts], [tree, gifts, sn
 const scene = (i) => `<svg viewBox="0 0 240 140" focusable="false">${ORDERS[i % 3].map((f, k) => f(4 + k * 78)).join('')}${ground}</svg>`;
 
 /** @returns {() => void} cleanup */
-export function setupFlashPlays(kit, { pointer }) {
+export function setupFlashPlays(kit, { pointer, scenes = true }) {
   const cleanups = [];
   const cards = [...document.querySelectorAll('.fp-play')];
-  cards.forEach((card, i) => {
+  // (at the New Year only the lights: no scene in the snow, the owner's call, 13 Dec)
+  if (scenes) cards.forEach((card, i) => {
     const el = document.createElement('span');
     el.className = 'xmas-fp-scene';
     el.setAttribute('aria-hidden', 'true');

@@ -1,0 +1,130 @@
+/* ==== New Year: the disco lights' button, and the props that drop from the bar's buttons: the mirror ball
+   and the DJ set (src/season/ny/disco.js, turntable.js; their motion drop.js), and the disco lights ==== */
+
+/* ---- the disco lights' button: a ball drawn like a globe, outlined while off, solid while on ---- */
+.disco-toggle__icon { overflow: visible; }
+.disco-toggle__icon path, .disco-toggle__icon circle { fill: none; stroke: currentColor; }
+.disco-toggle__hook { stroke-width: 1.5; stroke-linecap: round; }
+.disco-toggle__ball { stroke-width: 1.5; }
+.disco-toggle__grid { stroke-width: 1.1; }
+.disco-toggle .disco-toggle__spark { fill: currentColor; stroke: none; opacity: 0; transition: opacity var(--dur-base) var(--ease-curtain); }
+.disco-toggle[aria-pressed="true"] { color: var(--accent); }
+.disco-toggle[aria-pressed="true"] .disco-toggle__ball { fill: currentColor; }
+/* (its lines cut out of the solid ball, in the page's own colour) */
+.disco-toggle[aria-pressed="true"] .disco-toggle__grid { stroke: var(--bg); }
+.disco-toggle[aria-pressed="true"] .disco-toggle__spark { opacity: 1; }
+/* the bare pages show the music's button and the theme's alone (bare.css): this one beside them, alike */
+.page--bare .topbar__tools > .icon-btn.disco-toggle { display: inline-grid; border-radius: 999px; transition: color var(--dur-fast) var(--ease-curtain), border-color var(--dur-fast) var(--ease-curtain), background-color var(--dur-base) var(--ease-curtain), box-shadow var(--dur-base) var(--ease-curtain); }
+.page--bare .topbar.is-scrolled .icon-btn.disco-toggle {
+  background: rgb(var(--scrim-rgb) / .82);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--bare-shadow);
+}
+/* the narrowest phones: with a third button in the bar, the bar's buttons close up a little so the Menu stays whole */
+@media (max-width: 400px) {
+  .topbar__tools:has(> .disco-toggle) > .icon-btn { width: 38px; }
+}
+
+/* ---- a prop hung from a button (drop.js); it never takes the pointer. Below the bar's edge it hangs in
+   the stage, where the earrings hang (under the string of lights along the top and the curtain between
+   pages); above that edge only the narrow slot under the button shows anything, the top of its line, over
+   the bar, so the line is seen to come out of the button. The script places them. ---- */
+.ny-drop {
+  display: contents;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  --ny-wire: #c9cdd4;
+}
+:root[data-theme="light"] .ny-drop { --ny-wire: #63666e; }
+.ny-drop__stage { position: fixed; left: 0; right: 0; bottom: 0; z-index: calc(var(--z-veil) - 2); overflow: hidden; pointer-events: none; }
+.ny-drop__slot { position: fixed; z-index: calc(var(--z-topbar) + 1); overflow: hidden; pointer-events: none; }
+.ny-drop__swing { position: absolute; width: 0; height: 0; transform-origin: 0 0; will-change: transform; }
+.ny-drop__lift { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.ny-drop__line { position: absolute; top: -2px; }
+
+/* ---- the mirror ball ---- */
+.ny-ball { position: absolute; }
+.ny-ball__halo { position: absolute; inset: -45%; border-radius: 50%; background: radial-gradient(closest-side, rgb(255 244 222 / .2), rgb(255 244 222 / .06) 55%, rgb(255 244 222 / 0)); }
+:root[data-theme="light"] .ny-ball__halo { background: radial-gradient(closest-side, rgb(64 20 42 / .13), rgb(64 20 42 / 0)); }
+.ny-ball__face { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; }
+.ny-ball__strip { display: block; will-change: transform; }
+/* its cap, and the ring on it the chain is hooked to */
+.ny-ball__cap { position: absolute; left: 50%; top: -7px; width: 18px; height: 11px; margin-left: -9px; border-radius: 6px 6px 3px 3px; background: linear-gradient(90deg, #55585e, #eef0f3 42%, #a3a7ae 70%, #46494e); }
+.ny-ball__cap::before { content: ""; position: absolute; left: 50%; top: -6px; width: 6px; height: 7px; margin-left: -3px; box-sizing: border-box; border: 1.5px solid #c9ccd2; border-radius: 50%; }
+/* the chain: small steel beads, in the stage and in the slot */
+.ny-ball__chain, .ny-drop--ball .ny-drop__line {
+  position: absolute;
+  left: -2px;
+  width: 4px;
+  background: radial-gradient(circle at 50% 50%, #fbfcfe 0 .55px, #b9bdc5 1.1px, #5a5d64 1.7px, rgb(90 93 100 / 0) 2px) 0 0 / 4px 4.4px repeat-y;
+}
+/* glints that come and go on its face */
+.ny-ball__glint {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 1.2px, rgb(255 255 255 / .5) 2.4px, rgb(255 255 255 / 0) 6px);
+  animation: ny-twinkle 1.2s ease-in-out infinite;
+}
+.ny-ball__glint::before, .ny-ball__glint::after { content: ""; position: absolute; left: 50%; top: 0; width: 1.4px; height: 100%; margin-left: -.7px; background: linear-gradient(rgb(255 255 255 / 0), #fff 50%, rgb(255 255 255 / 0)); }
+.ny-ball__glint::after { transform: rotate(90deg); }
+@keyframes ny-twinkle {
+  0%, 100% { opacity: 0; transform: scale(.3) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1) rotate(45deg); }
+}
+
+/* ---- the DJ set: its glow behind it (a follow-spot on a dark page, a shadow on a light one), the gear,
+   the records' turning faces, the tonearms over them (painted canvases, or SVG should painting fail); and
+   its rig (the cable, the spreader bar, the wires) ---- */
+.ny-dj { position: absolute; }
+.ny-dj > :is(svg, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ny-dj__glow { position: absolute; inset: -9% -7% -4%; border-radius: 50%; background: radial-gradient(closest-side, rgb(243 217 142 / .17), rgb(243 217 142 / .05) 62%, rgb(243 217 142 / 0)); }
+:root[data-theme="light"] .ny-dj__glow { inset: -3% -5% -6%; background: radial-gradient(closest-side, rgb(42 13 28 / .17), rgb(42 13 28 / .05) 65%, rgb(42 13 28 / 0)); }
+.ny-dj__record { position: absolute; aspect-ratio: 1; }
+.ny-dj__spin { width: 100%; height: 100%; animation: ny-spin 1.8s linear infinite paused; }
+.ny-dj__spin > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
+.ny-dj.is-playing .ny-dj__spin { animation-play-state: running; }
+.ny-dj__rigbox { position: absolute; left: 0; top: 0; }
+.ny-dj__rig { position: absolute; overflow: visible; }
+.ny-dj__cable { stroke: var(--ny-wire); stroke-width: 1.6; fill: none; }
+.ny-dj__wire { stroke: var(--ny-wire); stroke-width: 1.1; fill: none; }
+.ny-dj__shackle { fill: none; stroke: var(--ny-wire); stroke-width: 1.4; }
+.ny-dj__bar { fill: #141417; stroke: #4a4c52; stroke-width: .6; }
+.ny-dj__barcap { fill: #c3c7ce; }
+.ny-drop--dj .ny-drop__line { left: -.8px; width: 1.6px; background: var(--ny-wire); }
+
+/* ---- the disco lights: one fixed layer over the page, under the props hung from the bar, the fireworks,
+   the string of lights along the top and the bar itself; its canvases turned by the compositor. On a dark
+   page they add light (screen); on a light one they tint it, as coloured gels do (multiply); on a weak
+   device, plainly over it. ---- */
+.ny-lights {
+  position: fixed;
+  inset: 0;
+  z-index: min(calc(var(--z-veil) - 3), calc(var(--z-topbar) - 1));
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  contain: strict;
+}
+:root[data-theme="light"] .ny-lights { mix-blend-mode: multiply; }
+/* (on a light page, the crisp beams alone: no spots) */
+:root[data-theme="light"] .ny-lights__spots { display: none; }
+html.tier-lite .ny-lights { mix-blend-mode: normal; }
+.ny-lights__origin { position: absolute; width: 0; height: 0; }
+.ny-lights canvas { position: absolute; display: block; animation: ny-spin 48s linear infinite; }
+.ny-lights__beams { opacity: .55; }
+.ny-lights__spots { opacity: .62; animation-duration: 84s; animation-direction: reverse; }
+.ny-lights__both { opacity: .55; animation-duration: 64s; }
+:root[data-theme="light"] .ny-lights__beams { opacity: .5; }
+:root[data-theme="light"] .ny-lights__both { opacity: .5; }
+html.tier-lite .ny-lights__both { opacity: .45; }
+html.tier-lite .ny-lights__spots { display: none; }
+/* reduced motion: a dim wash, still */
+.ny-lights.is-still canvas { animation: none; }
+.ny-lights.is-still .ny-lights__both { opacity: .2; }
+
+@keyframes ny-spin { to { transform: rotate(1turn); } }
