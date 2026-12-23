@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PIECES, PUBLISHED, pieceHref, issueHref, EDITORS_NOTE } from '../../src/publication/pieces-data.js';
 import { sheetCSV, parseCSV, subjectsFromRows, updatedFromRows, realDay, trackerSig, trackerHTML } from '../../src/pages/iaSheet.js';
+import { adventHTML, adventHeading } from '../../src/season/advent/markup.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJSON = (path) => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -1015,6 +1016,15 @@ ${main}
 </html>
 `;
 
+// The home page's advent act (#advent, before the pages and contacts): both seasons' calendars, each
+// with its heading (src/season/advent/markup.js); off season the act is not shown, in season only that
+// season's calendar (advent.css), brought to life by src/season/advent/popup.js.
+function homeAdvent(indent) {
+  return ['christmas', 'newyear']
+    .map((s) => `<div data-advent-season="${s}">${adventHeading(s, { id: `advent-title-${s}` })}${adventHTML(s)}</div>`)
+    .join(`\n${indent}`);
+}
+
 function fill(src, name, html, indent = '  ') {
   const re = new RegExp(`<!-- site:${name} -->[\\s\\S]*?<!-- /site:${name} -->`);
   if (!re.test(src)) return src;
@@ -1525,6 +1535,7 @@ export async function build(only = []) {
     out = fill(out, 'footer', footer(key));
     if (key === 'home') out = fill(out, 'links', pageLinks('home', '        ', 'curtain__links--dock', true), '        ');
     if (key === 'home') out = fill(out, 'issue', homeIssue(await import('../../src/publication/cards.js')), '          ');
+    if (key === 'home') out = fill(out, 'advent', homeAdvent('        '), '        ');
     if (key === 'team') out = fill(out, 'team', team(), '      ');
     if (key === 'writers') out = fill(out, 'writers', writersMonths(), '      ');
     if (key === 'contact') out = fill(out, 'contacts', contacts('      '), '      ');

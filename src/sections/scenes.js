@@ -22,7 +22,8 @@ const RING_TURNS = 4;
 
 export function setupScenes({ stage }) {
   const state = stage.state;
-  const sections = gsap.utils.toArray('[data-scene]');
+  // (an act not shown is left out: the advent calendar's, off season, src/season/advent/)
+  const sections = gsap.utils.toArray('[data-scene]').filter((el) => getComputedStyle(el).display !== 'none');
   const holds = gsap.utils.toArray('[data-hold]');
   const mm = gsap.matchMedia();
   // the held stretches, in page scroll px: from a held act's top reaching the top of the screen to

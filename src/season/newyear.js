@@ -29,6 +29,7 @@ import { setupDisco } from './ny/disco.js';
 import { setupTurntable } from './ny/turntable.js';
 import { logoGlassesGroup } from '../scene/logoGlasses.js';
 import { hasGlasses, nyYear } from './nyYear.js';
+import { setupAdvent } from './advent/popup.js';
 
 // arriving through the curtain: it stays closed while the show goes off on it, then parts (src/site/boot.js
 // and src/main.js wait on this, as they wait on Santa at Christmas)
@@ -156,7 +157,7 @@ export function setupNewYear({ reduced, arrivedVeiled = false }) {
   // go, as likely (the owner's call, 13 Dec: 50 / ⅙ / ⅙ / ⅙), where it was pressed
   const onPress = (e) => {
     const b = e.target.closest?.('button, a.btn, [role="button"], input[type="submit"], .icon-btn');
-    if (!b || b.closest('.ny-launcher, .ny-count')) return;
+    if (!b || b.closest('.ny-launcher, .ny-count, .advent__door')) return;
     if (Math.random() < 0.5) return;
     let x = e.clientX, y = e.clientY;
     if (!x && !y) { const r = b.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
@@ -270,6 +271,24 @@ export function setupNewYear({ reduced, arrivedVeiled = false }) {
     mo.observe(panel, { attributes: true, attributeFilter: ['open'] });
     cleanups.push(() => { mo.disconnect(); document.body.append(fxCanvas); });
   }
+
+  // the New Year calendar (src/season/advent/): its button in the top bar, its act on the home page; a door
+  // opening sends up confetti and a small firework from it, the party popper a burst of confetti, and the
+  // stage on 1 January the whole show; while the calendar or its card is open over the page, the
+  // fireworks' canvas goes into it
+  cleanups.push(setupAdvent({ season: 'newyear', reduced }));
+  const onAdvent = (e) => {
+    const { x, y, last, popper } = e.detail || {};
+    if (last) { fx.showFireworks({ quick: true }); fx.confetti(x, y, { count: lite ? 50 : 90, spread: 2.6, speed: 9 }); return; }
+    if (popper) { fx.confetti(x, y, { count: lite ? 60 : 120, dir: -Math.PI / 2 + 0.25, spread: 1.4, speed: 11 }); return; }
+    fx.confetti(x, y, { count: lite ? 26 : 46, spread: 2.6, speed: 7 });
+    fx.firework(x, Math.max(40, y - 90), { size: 0.34 });
+  };
+  const fxLayer = document.querySelector('.ny-fx');
+  const onLayer = (e) => { if (fxLayer) (e.detail?.el || (panel?.open ? panel : document.body)).append(fxLayer); };
+  document.addEventListener('dc:advent-door', onAdvent);
+  document.addEventListener('dc:advent-layer', onLayer);
+  cleanups.push(() => { document.removeEventListener('dc:advent-door', onAdvent); document.removeEventListener('dc:advent-layer', onLayer); });
 
   // ---- the production's lamps: confetti down their beams, settling on their words ----
   const lampAct = document.querySelector('[data-lamps]');

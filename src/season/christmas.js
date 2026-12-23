@@ -25,6 +25,7 @@ import { setupFlashPlays } from './flashplays.js';
 import { setupSnowGround } from './ground.js';
 import { addWall } from './yard.js';
 import { logoCapGroup } from '../scene/logoCap.js';
+import { setupAdvent } from './advent/popup.js';
 
 /** @param {{ reduced: boolean, arrivedVeiled?: boolean }} ctx @returns {() => void} cleanup */
 export function setupChristmas({ reduced, arrivedVeiled = false }) {
@@ -351,6 +352,25 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
   const onTheme = (e) => { if (e.target.closest?.('[data-theme-toggle]')) snow.shower(); };
   document.addEventListener('click', onTheme);
   cleanups.push(() => document.removeEventListener('click', onTheme));
+  // the advent calendar (src/season/advent/): its button in the top bar, its act on the home page; a door
+  // opening throws a puff of snow out of it, and the big days (the 13th, the 20th, Christmas Eve and
+  // Day) bring down a snowfall; while the calendar or its card is open over the page, the snow falls in
+  // front of it
+  cleanups.push(setupAdvent({ season: 'christmas', reduced }));
+  let puffs = 0;
+  const onAdvent = (e) => {
+    const { x, y, big } = e.detail || {};
+    if (big) snow.shower(lite ? 100 : 220);
+    for (const side of [-1, 1]) {
+      const k = `advent${puffs++}`;
+      const to = [x + side * (50 + Math.random() * 60), y + 70 + Math.random() * 50];
+      snow.spray(k, () => [x, y, to[0], to[1]], 240);
+    }
+  };
+  const onLayer = (e) => (e.detail?.el || (panel?.open ? panel : document.body)).append(snow.canvas);
+  document.addEventListener('dc:advent-door', onAdvent);
+  document.addEventListener('dc:advent-layer', onLayer);
+  cleanups.push(() => { document.removeEventListener('dc:advent-door', onAdvent); document.removeEventListener('dc:advent-layer', onLayer); });
   // arriving through the curtain: snow over it, and Santa going by
   // (Santa on the curtain between pages: src/season/santa.js, from src/site/boot.js and src/main.js)
   // the Core team's own (loaded only there)
