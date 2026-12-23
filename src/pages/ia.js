@@ -1,5 +1,9 @@
-// Aadi's IA tracker (ia.html): the ticks are written into the page from content/ia.json by
-// tools/pages/build.mjs, so this page only has one thing to do: Remind him, and Congratulate him.
+// Aadi's IA tracker (ia.html). Two things to do:
+// - Live: the steps live in a Google Sheet (src/pages/iaSheet.js), changed from the owner's IA widget or
+//   in Google Sheets. The deploy writes them into the page; this reads the Sheet again on arrival, every
+//   half a minute while the page is in view and when it comes back into view, and writes the tracker
+//   again only when something in it changed. If the Sheet cannot be read, the page stays as it is.
+// - Remind him, and Congratulate him.
 // Each unfinished subject has Remind him; a finished one, in its place, Congratulate him, which goes the
 // same two ways with congratulations instead (the owner's call, 13 Dec 2026). The first time, a popup asks the visitor's name, and the
 // browser remembers it (localStorage), so every later press sends straight away; the note that says
@@ -11,23 +15,76 @@
 // press while one is still going is ignored, nothing more.
 // The top bar is the bare pages' (bare.css): the logo, the music's button and the light/dark switch.
 import { bootPage } from '../site/boot.js';
+import { sheetCSV, parseCSV, subjectsFromRows, updatedFromRows, trackerSig, trackerHTML } from './iaSheet.js';
 
 const NTFY = 'https://ntfy.sh/';
 const FORMSUBMIT = 'https://formsubmit.co/ajax/';
 const KEY_NAME = 'dc-ia-name';
 const TOAST_MS = 9000;
+const LIVE_MS = 30_000;
+const REMIND = '[data-ia-remind], [data-ia-cheer]';
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window: asked again next time */ } };
 /** A name as typed, made safe to send: no control or direction characters, single spaces, at most 40 characters. */
 const cleanName = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
-bootPage(() => setupRemind());
+bootPage(() => {
+  const remind = setupRemind();
+  const live = setupLive();
+  return () => { live?.(); remind?.(); };
+});
+
+// ---- the Sheet, read again
+function setupLive() {
+  const box = document.querySelector('[data-ia-live]');
+  const id = box?.dataset.sheet;
+  if (!id) return undefined;
+  let known = [];
+  try { known = JSON.parse(box.dataset.known || '[]'); } catch { /* new subjects get keys from their names */ }
+  const person = box.dataset.person || '';
+  let timer = 0, ctrl = null, gone = false;
+  const get = async (tab, signal) => {
+    const res = await fetch(sheetCSV(id, tab), { signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+    if (!res.ok) throw new Error(`the ${tab} tab answered ${res.status}`);
+    return parseCSV(await res.text());
+  };
+  const draw = (ia, sig) => {
+    // the Remind him the visitor was on keeps the focus once it is written again
+    const focused = box.contains(document.activeElement) ? document.activeElement.closest(REMIND)?.dataset.what : null;
+    box.innerHTML = trackerHTML(ia);
+    Object.assign(box.dataset, { sig, updated: ia.updated });
+    if (document.querySelector('[data-ia-ask]')) box.querySelectorAll(REMIND).forEach((b) => { b.hidden = false; });
+    if (focused) [...box.querySelectorAll(REMIND)].find((b) => b.dataset.what === focused)?.focus({ preventScroll: true });
+  };
+  const pull = async () => {
+    clearTimeout(timer);
+    if (gone || document.hidden) return;
+    ctrl?.abort();
+    const mine = ctrl = new AbortController();
+    const giveUp = setTimeout(() => mine.abort(), 10_000);
+    try {
+      const [steps, info] = await Promise.all([get('Steps', mine.signal), get('Info', mine.signal)]);
+      const subjects = subjectsFromRows(steps, known);
+      if (subjects && !gone) {
+        const ia = { person, updated: updatedFromRows(info) ?? box.dataset.updated, subjects };
+        const sig = trackerSig(ia);
+        if (sig !== box.dataset.sig) draw(ia, sig);
+      }
+    } catch (e) {
+      if (!gone && mine.signal.reason?.name !== 'AbortError' && e.name !== 'AbortError') console.warn('IA tracker: the Google Sheet could not be read just now', e);
+    } finally { clearTimeout(giveUp); }
+    if (!gone && mine === ctrl && !document.hidden) timer = setTimeout(pull, LIVE_MS);
+  };
+  const onVisibility = () => { if (document.hidden) { clearTimeout(timer); ctrl?.abort(); } else pull(); };
+  document.addEventListener('visibilitychange', onVisibility);
+  pull();
+  return () => { gone = true; clearTimeout(timer); ctrl?.abort(); document.removeEventListener('visibilitychange', onVisibility); };
+}
 
 function setupRemind() {
   const dialog = document.querySelector('[data-ia-ask]');
-  const buttons = [...document.querySelectorAll('[data-ia-remind], [data-ia-cheer]')];
-  if (!dialog || !buttons.length) return undefined;
+  if (!dialog) return undefined;
   const form = dialog.querySelector('[data-ia-ask-form]');
   const title = dialog.querySelector('[data-ia-ask-title]');
   const input = form.querySelector('input[name="name"]');
@@ -39,7 +96,8 @@ function setupRemind() {
   const sending = new Set();
   let pending = null; // the subject's button the popup is asking for (null: only changing the name)
   let toastTimer = 0;
-  buttons.forEach((b) => { b.hidden = false; }); // scripts are on
+  document.querySelectorAll(REMIND).forEach((b) => { b.hidden = false; }); // scripts are on
+  // (a subject's buttons are written again when the Sheet changes: one press at a time a subject, by its words)
 
   // ---- the note at the foot of the screen
   const hideToast = () => { toast.classList.remove('is-shown'); toastTimer = setTimeout(() => toast.replaceChildren(), 300); };
@@ -118,8 +176,9 @@ function setupRemind() {
     return true;
   };
   const send = async (btn, name) => {
-    if (sending.has(btn)) return; // a press while this one is still going
-    sending.add(btn);
+    const key = btn.dataset.what;
+    if (sending.has(key)) return; // a press while this one is still going
+    sending.add(key);
     btn.setAttribute('aria-busy', 'true');
     const a = about(btn);
     showToast(`Sending ${words(name, a).note}…`, [], true);
@@ -131,7 +190,7 @@ function setupRemind() {
       return r.status === 'fulfilled' && r.value === true;
     });
     clearTimeout(giveUp);
-    sending.delete(btn);
+    sending.delete(key);
     btn.removeAttribute('aria-busy');
     if (p || m) {
       const where = p && m ? 'phone and email' : p ? 'phone' : 'email';
@@ -172,13 +231,14 @@ function setupRemind() {
   // a press on the dim backdrop around the popup closes it, as Escape does
   const onBackdrop = (e) => { if (e.target === dialog) dialog.close(); };
   const onRemind = (e) => {
-    const btn = e.currentTarget;
+    const btn = e.target.closest?.(REMIND);
+    if (!btn) return;
     const name = cleanName(read(KEY_NAME));
     if (name) send(btn, name);
     else ask(btn);
   };
 
-  buttons.forEach((b) => b.addEventListener('click', onRemind));
+  document.addEventListener('click', onRemind);
   form.addEventListener('submit', onSubmit);
   cancelBtn.addEventListener('click', onCancel);
   dialog.addEventListener('close', onClose);
@@ -189,7 +249,7 @@ function setupRemind() {
   toast.addEventListener('focusout', restToast);
   return () => {
     clearTimeout(toastTimer);
-    buttons.forEach((b) => b.removeEventListener('click', onRemind));
+    document.removeEventListener('click', onRemind);
     form.removeEventListener('submit', onSubmit);
     cancelBtn.removeEventListener('click', onCancel);
     dialog.removeEventListener('close', onClose);

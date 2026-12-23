@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IA and to do</title>
+<meta name="claude:search" content="A two-screen phone tool: an IA progress tracker whose steps can be ticked, added, renamed and deleted, saved to a Google Sheet, and a personal to-do list with finish-by times and how long each task takes. Plum and gold, with a progress bar per subject. Also a checklist, task list or study planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3e7e9,#2a0d1c);--card:light-dark(#fff,#40142a);--raised:light-dark(#faf3f4,#5a1f3c);
+--ink:light-dark(#40142a,#f3e7e9);--body:light-dark(#3d3a44,#ddb8cf);--muted:light-dark(#6b6475,#c185ac);
+--accent:light-dark(#863469,#ebd88c);--gold:light-dark(#a98f38,#ebd88c);--rule:light-dark(#cbae57,#ebd88c);
+--line:light-dark(#ddb8cf,#6d2751);--btn:light-dark(#40142a,#ebd88c);--btn-ink:light-dark(#f3e7e9,#2a0d1c);
+--late:light-dark(#b3261e,#ff9b8f);--band:#40142a;--band-ink:#f3e7e9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--body);font:16px/1.5 Lato,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--rule);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.band{background:var(--band);color:var(--band-ink);border-bottom:3px solid #ebd88c;padding:20px 16px 0}
+.band>div,main{max-width:720px;margin:0 auto}
+h1{font:700 clamp(30px,8vw,44px)/1.05 "Playfair Display",Georgia,serif;margin:0 0 14px;color:#f3e7e9}
+h1 em{font-style:normal;color:#ebd88c}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;min-height:48px;border:0;background:transparent;color:#ddb8cf;font-weight:900;font-size:15px;border-radius:10px 10px 0 0;letter-spacing:.01em}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding:20px 16px 96px}
+.sum{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+.big{margin:0;font:700 clamp(28px,7vw,40px)/1.1 "Playfair Display",Georgia,serif;color:var(--ink)}
+.big b{color:var(--accent)}
+.muted{color:var(--muted);font-size:14px;margin:0}
+.bar{height:8px;background:var(--line);margin:12px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--rule);transition:width .4s}
+.status{min-height:24px;margin:6px 0 14px;font-size:14px;color:var(--muted);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status.bad{color:var(--late)}
+.status button,.linkish{border:0;background:none;padding:6px 0;color:var(--accent);font-weight:900;text-decoration:underline;text-underline-offset:3px}
+.subj{background:var(--card);margin:0 0 12px;border-top:3px solid var(--rule)}
+.subj>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:14px 16px;cursor:pointer;min-height:56px}
+.subj>summary::-webkit-details-marker{display:none}
+.sname{font:700 20px/1.2 "Playfair Display",Georgia,serif;color:var(--ink)}
+.scount{font-weight:900;color:var(--accent);font-size:15px}
+.sbar{grid-column:1/-1;height:5px;background:var(--line)}
+.sbar i{display:block;height:100%;background:var(--rule)}
+.subj.complete .sname::after{content:" · done";font:900 13px Lato,sans-serif;color:var(--gold)}
+.steps{list-style:none;margin:0;padding:0 8px}
+.step{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border-top:1px solid var(--line)}
+.tick{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;padding:0}
+.tick span{width:24px;height:24px;border:2px solid var(--accent);display:grid;place-items:center;color:var(--btn-ink)}
+.step.done .tick span{background:var(--accent);border-color:var(--accent)}
+.tick svg{width:16px;height:16px}
+.label{border:0;background:none;text-align:start;padding:10px 4px;min-height:44px;color:var(--ink);overflow-wrap:anywhere}
+.step.done .label{color:var(--muted)}
+.step.behind .label{text-decoration:line-through;text-decoration-color:var(--muted)}
+.tag{display:inline-block;margin-inline-start:8px;padding:1px 7px;border:1px solid var(--rule);font-size:12px;font-weight:900;color:var(--gold);vertical-align:2px}
+.del{width:44px;height:44px;border:0;background:none;color:var(--muted);display:grid;place-items:center;padding:0}
+.del svg{width:16px;height:16px}
+.edit{width:100%;min-height:40px;padding:6px 8px;border:2px solid var(--rule);background:var(--raised);font-size:16px;color:var(--ink)}
+form.addstep,form.addsub,.todoadd{display:flex;gap:8px;padding:10px 8px 14px;flex-wrap:wrap}
+form.addstep input,form.addsub input,.todoadd input{flex:1 1 160px;min-height:44px;padding:8px 12px;border:1px solid var(--line);background:var(--raised);font-size:16px;color:var(--ink)}
+.go{min-height:44px;padding:0 18px;border:0;background:var(--btn);color:var(--btn-ink);font-weight:900}
+.go:disabled{opacity:.5}
+.addsub{background:var(--card);margin-top:20px}
+.addsub h2{flex-basis:100%;margin:0;font:700 18px/1.2 "Playfair Display",Georgia,serif;color:var(--ink)}
+.todoadd{background:var(--card);padding:14px 16px;border-top:3px solid var(--rule)}
+.todoadd .what{flex-basis:100%}
+.todoadd label{display:flex;flex-direction:column;flex:1 1 120px;font-size:13px;font-weight:700;color:var(--muted);gap:2px}
+.todoadd label input{flex:none}
+.todoadd .go{align-self:flex-end}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 8px;align-items:center}
+.filters button{min-height:40px;padding:0 14px;border:1px solid var(--line);background:none;font-weight:700;color:var(--ink)}
+.filters button[aria-pressed=true]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.filters .clear{margin-inline-start:auto;border:0;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.todos{list-style:none;margin:0;padding:0;background:var(--card)}
+.todo{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border-top:1px solid var(--line);padding:2px 8px;position:relative}
+.todo:first-child{border-top:0}
+.todo .main{display:flex;flex-direction:column;padding:6px 4px}
+.todo .text{border:0;background:none;text-align:start;padding:4px 0;color:var(--ink);overflow-wrap:anywhere;min-height:32px}
+.todo.done .text{text-decoration:line-through;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:none;font-size:13px;padding:2px 9px;min-height:30px;color:var(--muted);font-weight:700}
+.chip.late{color:var(--late);border-color:var(--late)}
+.chip.unset{border-style:dashed}
+.empty{padding:20px 16px;margin:0;color:var(--muted);background:var(--card)}
+.tsum{margin:12px 0 0;font-weight:700;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:var(--band);color:#f3e7e9;padding:10px 14px;display:flex;gap:14px;align-items:center;max-width:calc(100% - 32px);transition:transform .25s,visibility .25s;border-top:2px solid #ebd88c;z-index:5;visibility:hidden}
+.toast.on{transform:translate(-50%,0);visibility:visible}
+.toast button{border:0;background:none;color:#ebd88c;font-weight:900;padding:8px 2px;text-decoration:underline}
+.cheer{position:absolute;inset-inline-start:52px;top:-6px;font-weight:900;color:var(--gold);font-size:14px;pointer-events:none;animation:up 1.4s ease-out forwards}
+.spark{position:absolute;width:6px;height:6px;background:var(--rule);left:30px;top:50%;pointer-events:none;animation:fly .7s ease-out forwards}
+@keyframes up{from{opacity:0;transform:translateY(8px)}20%{opacity:1}to{opacity:0;transform:translateY(-18px)}}
+@keyframes fly{to{opacity:0;transform:translate(var(--x),var(--y)) scale(.3)}}
+.loading .steps,.loading .sbar{opacity:.5}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band"><div>
+  <h1>IA <em>and</em> to do</h1>
+  <div class="tabs" role="tablist" aria-label="Screens">
+    <button id="tab-ia" role="tab" type="button" aria-selected="true" aria-controls="view-ia">IA tracker</button>
+    <button id="tab-todo" role="tab" type="button" aria-selected="false" aria-controls="view-todo">My to do</button>
+  </div>
+</div></header>
+<main>
+  <section id="view-ia" role="tabpanel" aria-labelledby="tab-ia">
+    <div class="sum">
+      <p class="big"><b id="ia-n">–</b> of <span id="ia-of">–</span> steps done</p>
+      <p class="muted" id="ia-upd"></p>
+    </div>
+    <div class="bar"><i id="ia-bar"></i></div>
+    <p class="status" id="ia-status" role="status">Opening the Sheet…</p>
+    <div id="subjects"></div>
+    <form class="addsub" id="add-subject" hidden>
+      <h2>Add a subject</h2>
+      <label class="sr" for="new-subject">Subject</label>
+      <input id="new-subject" placeholder="Subject" maxlength="60" autocomplete="off">
+      <label class="sr" for="new-subject-step">Its first step</label>
+      <input id="new-subject-step" placeholder="Its first step" maxlength="80" autocomplete="off">
+      <button class="go" type="submit">Add</button>
+    </form>
+  </section>
+  <section id="view-todo" role="tabpanel" aria-labelledby="tab-todo" hidden>
+    <form class="todoadd" id="todo-add">
+      <label class="what" for="todo-text"><span class="sr">What needs doing</span>
+        <input id="todo-text" placeholder="What needs doing?" maxlength="200" autocomplete="off"></label>
+      <label for="todo-due">Finish by<input id="todo-due" type="time"></label>
+      <label for="todo-takes">Takes<input id="todo-takes" placeholder="45 min" maxlength="30" autocomplete="off"></label>
+      <button class="go" type="submit">Add</button>
+    </form>
+    <div class="filters" role="group" aria-label="Show">
+      <button type="button" data-f="all" aria-pressed="true">All</button>
+      <button type="button" data-f="open" aria-pressed="false">Open</button>
+      <button type="button" data-f="done" aria-pressed="false">Done</button>
+      <button type="button" class="clear" id="clear-done">Clear done</button>
+    </div>
+    <ul class="todos" id="todos"></ul>
+    <p class="empty" id="todo-empty" hidden></p>
+    <p class="tsum" id="todo-sum"></p>
+    <p class="muted" id="todo-store" style="margin-top:8px"></p>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+{
+const SHEET = '19TXWL7mNyQ0BH9gCwwRrXh1HXXUZTokYnFdpEaDe3jI', GS = 'Google Sheets';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>';
+const X = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.8"/></svg>';
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const pad = (n) => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const nice = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || ''); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : ''; };
+
+// ---------- toast
+let toastT = 0;
+function toast(text, action) {
+  const t = $('toast');
+  t.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+  if (action) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: action.text }); b.onclick = () => { hide(); action.run(); }; t.append(b); }
+  t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(hide, action ? 7000 : 3500);
+  function hide() { t.classList.remove('on'); }
+}
+
+// ---------- tabs (#todo opens the to do)
+function show(view) {
+  const todo = view === 'todo';
+  $('tab-ia').setAttribute('aria-selected', String(!todo)); $('tab-todo').setAttribute('aria-selected', String(todo));
+  $('view-ia').hidden = todo; $('view-todo').hidden = !todo;
+}
+$('tab-ia').onclick = () => { history.replaceState(null, '', '#ia'); show('ia'); };
+$('tab-todo').onclick = () => { history.replaceState(null, '', '#todo'); show('todo'); };
+addEventListener('hashchange', () => show(location.hash === '#todo' ? 'todo' : 'ia'));
+show(location.hash === '#todo' ? 'todo' : 'ia');
+
+// =================== IA: the Google Sheet ===================
+// Steps tab: Subject | Step | Done | Kind, one row a step. Info tab: Updated | YYYY-MM-DD.
+let mcp = null, ia = null, busy = 0, editing = false, needsDraw = false;
+const open = new Set(), seen = new Set();
+const truthy = (v) => v === true || /^(true|yes|1|x|✓|✔)$/i.test(String(v ?? '').trim());
+const unwrap = (r) => { const p = r?.payload; return p?.content && typeof p.content === 'object' ? p.content : p; };
+const call = async (tool, input) => unwrap(await mcp.callTool(GS, tool, input, { cache: false }));
+
+function explain(e) {
+  switch (e?.code) {
+    case 'server_not_connected': case 'selection_required': return 'Google Sheets isn’t connected: check claude.ai Settings → Connectors.';
+    case 'needs_reauth': return 'Google Sheets needs reconnecting: claude.ai Settings → Connectors.';
+    case 'approval_required': return 'Google Sheets needs your OK for this page.';
+    case 'not_in_manifest': case 'blocked_by_policy': return 'Google Sheets isn’t allowed for this page.';
+    case 'tool_error': return `Google Sheets said: ${String(e.message || 'it could not do that').slice(0, 160)}`;
+    case 'conflict': return 'The Sheet had changed, so it’s shown as it is now. Try that again.';
+    case 'layout': return e.message;
+    default: return 'Google Sheets didn’t answer just now.';
+  }
+}
+function status(text, bad, retry) {
+  const s = $('ia-status');
+  s.classList.toggle('bad', !!bad);
+  s.replaceChildren(Object.assign(document.createElement('span'), { textContent: text }));
+  if (retry) { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: retry.text }); b.onclick = retry.run; s.append(b); }
+}
+
+async function readSheet() {
+  const [steps, info] = await Promise.all([
+    call('get_values', { spreadsheetId: SHEET, range: 'Steps!A1:D300' }),
+    call('get_values', { spreadsheetId: SHEET, range: 'Info!A1:B5' }).catch(() => null),
+  ]);
+  const rows = steps?.values || [];
+  const head = (rows[0] || []).map((h) => String(h).trim().toLowerCase());
+  const c = { s: head.indexOf('subject'), t: head.indexOf('step'), d: head.indexOf('done'), k: head.indexOf('kind') };
+  if (c.s < 0 || c.t < 0 || c.d < 0) throw { code: 'layout', message: 'The Sheet’s Steps tab needs Subject, Step and Done columns.' };
+  const subjects = [], by = new Map();
+  let lastRow = 1;
+  rows.slice(1).forEach((r, i) => {
+    const row = i + 2;
+    if (r.some((v) => String(v ?? '').trim())) lastRow = row;
+    const name = String(r[c.s] ?? '').trim(), label = String(r[c.t] ?? '').trim();
+    if (!name || !label) return;
+    let s = by.get(name);
+    if (!s) { s = { name, steps: [] }; by.set(name, s); subjects.push(s); }
+    s.steps.push({ label, done: truthy(r[c.d]), kind: c.k < 0 ? '' : String(r[c.k] ?? '').trim().toLowerCase(), row });
+  });
+  const up = (info?.values || []).find((r) => String(r[0] ?? '').trim().toLowerCase() === 'updated');
+  return { subjects, lastRow, doneCol: 'ABCDEFGHIJ'[c.d], updated: String(up?.[1] ?? '').trim() };
+}
+
+async function load(quiet) {
+  if (!mcp) return;
+  if (!quiet) status('Reading the Sheet…');
+  try {
+    ia = await readSheet();
+    draw();
+    status(`Up to date with the Sheet · ${ia.subjects.reduce((n, s) => n + s.steps.length, 0)} steps`);
+    $('add-subject').hidden = false;
+  } catch (e) {
+    const again = { text: e?.code === 'approval_required' ? 'Allow' : 'Try again', run: () => load() };
+    if (e?.retryable && !quiet) { setTimeout(() => load(true), 800 + Math.random() * 800); return; }
+    status(explain(e), true, again);
+  }
+}
+
+function draw() {
+  if (!ia) return;
+  if (editing) { needsDraw = true; return; }
+  needsDraw = false;
+  const all = ia.subjects.flatMap((s) => s.steps), n = all.filter((t) => t.done).length;
+  $('ia-n').textContent = n; $('ia-of').textContent = all.length;
+  $('ia-bar').style.width = `${all.length ? (n / all.length) * 100 : 0}%`;
+  $('ia-upd').textContent = ia.updated ? `Updated ${nice(ia.updated) || ia.updated}` : '';
+  // keep what is typed in the add boxes, and the focus, across the redraw
+  const typed = {}, focused = document.activeElement?.id;
+  document.querySelectorAll('.addstep input').forEach((i) => { if (i.value) typed[i.dataset.name] = i.value; });
+  $('subjects').innerHTML = ia.subjects.map((s, si) => {
+    const k = s.steps.filter((t) => t.done).length, of = s.steps.length;
+    if (!seen.has(s.name)) { seen.add(s.name); if (k < of) open.add(s.name); }
+    const turn = s.steps.findIndex((t) => t.kind === 'scrapped' && t.done);
+    return `<details class="subj${k === of ? ' complete' : ''}" data-s="${si}"${open.has(s.name) ? ' open' : ''}>
+<summary><span class="sname">${esc(s.name)}</span><span class="scount">${k} / ${of}</span><span class="sbar"><i style="width:${of ? (k / of) * 100 : 0}%"></i></span></summary>
+<ol class="steps">${s.steps.map((t, i) => `<li class="step${t.done ? ' done' : ''}${turn > i ? ' behind' : ''}" data-i="${i}">
+<button class="tick" type="button" aria-pressed="${t.done}" aria-label="${t.done ? 'Untick' : 'Tick'}: ${esc(t.label)}"><span>${t.done ? CHECK : ''}</span></button>
+<button class="label" type="button" title="Rename">${esc(t.label)}${t.kind === 'scrapped' ? '<span class="tag">restart point</span>' : ''}</button>
+<button class="del" type="button" aria-label="Delete: ${esc(t.label)}">${X}</button></li>`).join('')}</ol>
+<form class="addstep" data-s="${si}"><label class="sr" for="add-${si}">Add a step to ${esc(s.name)}</label><input id="add-${si}" data-name="${esc(s.name)}" placeholder="Add a step" maxlength="80" autocomplete="off"><button class="go" type="submit">Add</button></form>
+</details>`;
+  }).join('');
+  document.querySelectorAll('.addstep input').forEach((i) => { if (typed[i.dataset.name]) i.value = typed[i.dataset.name]; });
+  if (focused && $(focused)) $(focused).focus({ preventScroll: true });
+}
+
+// ---------- changes: shown at once, then written to the Sheet one at a time, each against the
+// Sheet as it is just then (read again first), so an edit made in Google Sheets meanwhile is kept
+const conflict = () => { throw { code: 'conflict' }; };
+const subj = (subs, name) => subs.find((s) => s.name === name) || conflict();
+const stepAt = (subs, name, i, label) => { const t = subj(subs, name).steps[i]; return t && t.label === label ? t : conflict(); };
+const OPS = {
+  tick: (name, i, label, done) => (subs) => { const t = stepAt(subs, name, i, label); t.done = done; return { cell: t }; },
+  add: (name, label) => (subs) => { let s = subs.find((x) => x.name === name); if (!s) { s = { name, steps: [] }; subs.push(s); } s.steps.push({ label, done: false, kind: '' }); },
+  insert: (name, i, step) => (subs) => { let s = subs.find((x) => x.name === name); if (!s) { s = { name, steps: [] }; subs.push(s); } s.steps.splice(Math.min(i, s.steps.length), 0, { ...step }); },
+  remove: (name, i, label) => (subs) => { const s = subj(subs, name); stepAt(subs, name, i, label); s.steps.splice(i, 1); if (!s.steps.length) subs.splice(subs.indexOf(s), 1); },
+  rename: (name, i, label, to) => (subs) => { stepAt(subs, name, i, label).label = to; },
+};
+let chain = Promise.resolve();
+function change(op, done) {
+  if (!ia) return;
+  try { op(ia.subjects); } catch { load(); return; }
+  draw();
+  busy++;
+  status('Saving to the Sheet…');
+  chain = chain.then(async () => {
+    try {
+      const fresh = await readSheet();
+      const res = op(fresh.subjects);
+      if (res?.cell) {
+        await call('update_values', { spreadsheetId: SHEET, range: `Steps!${fresh.doneCol}${res.cell.row}`, values: [[res.cell.done]] });
+      } else {
+        const values = [['Subject', 'Step', 'Done', 'Kind'], ...fresh.subjects.flatMap((s) => s.steps.map((t) => [s.name, t.label, !!t.done, t.kind || '']))];
+        await call('update_values', { spreadsheetId: SHEET, range: `Steps!A1:D${values.length}`, values });
+        if (fresh.lastRow > values.length) await call('batch_clear_values', { spreadsheetId: SHEET, ranges: [`Steps!A${values.length + 1}:D${fresh.lastRow}`] });
+      }
+      fresh.updated = today();
+      await call('update_values', { spreadsheetId: SHEET, range: 'Info!A1:B1', values: [['Updated', fresh.updated]] }).catch(() => { fresh.updated = ia.updated; });
+      if (--busy === 0) { ia = await readSheet().catch(() => fresh); draw(); status('Saved · the IA page shows it now'); }
+      done?.();
+    } catch (e) {
+      busy--;
+      status(explain(e), true, { text: 'Show the Sheet', run: () => load() });
+      // a write that did not answer may still have gone through: show the Sheet as it is
+      if (e?.code !== 'tool_error') ia = await readSheet().catch(() => ia);
+      draw();
+    }
+  });
+}
+
+$('subjects').addEventListener('toggle', (e) => {
+  const d = e.target.closest?.('details.subj'); if (!d || !ia) return;
+  const name = ia.subjects[+d.dataset.s]?.name; if (!name) return;
+  d.open ? open.add(name) : open.delete(name);
+}, true);
+$('subjects').addEventListener('click', (e) => {
+  const li = e.target.closest('.step'); if (!li || !ia) return;
+  const s = ia.subjects[+li.closest('details').dataset.s], i = +li.dataset.i, t = s?.steps[i];
+  if (!t) return;
+  if (e.target.closest('.tick')) change(OPS.tick(s.name, i, t.label, !t.done));
+  else if (e.target.closest('.del')) {
+    const copy = { ...t }, name = s.name;
+    change(OPS.remove(name, i, t.label));
+    toast(`Deleted “${copy.label}”`, { text: 'Undo', run: () => change(OPS.insert(name, i, copy)) });
+  } else if (e.target.closest('.label')) rename(e.target.closest('.label'), s.name, i, t.label);
+});
+$('subjects').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target, input = f.querySelector('input'), label = input.value.trim().slice(0, 80);
+  if (!label) return;
+  input.value = '';
+  change(OPS.add(input.dataset.name, label));
+});
+$('add-subject').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('new-subject').value.trim().slice(0, 60), first = $('new-subject-step').value.trim().slice(0, 80);
+  if (!name || !first) { (name ? $('new-subject-step') : $('new-subject')).focus(); return; }
+  $('new-subject').value = ''; $('new-subject-step').value = '';
+  open.add(name); seen.add(name);
+  change(OPS.add(name, first));
+});
+function rename(btn, name, i, label) {
+  editing = true;
+  const input = Object.assign(document.createElement('input'), { className: 'edit', value: label, maxLength: 80 });
+  input.setAttribute('aria-label', `Rename ${label}`);
+  btn.replaceWith(input); input.focus(); input.select();
+  let over = false;
+  const end = (save) => {
+    if (over) return; over = true; editing = false;
+    const to = input.value.trim().slice(0, 80);
+    if (save && to && to !== label) change(OPS.rename(name, i, label, to)); else draw();
+    if (needsDraw) draw();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') end(false); });
+  input.addEventListener('blur', () => end(true));
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && mcp && !busy && !editing) load(true); });
+
+(async () => {
+  mcp = await window.claude?.use?.('mcp').catch(() => null);
+  if (!mcp) { status('This view can’t reach your Google Sheets. Open the page in Claude.', true); return; }
+  load();
+})();
+
+// =================== To do: your own list ===================
+// Each person's tasks are their own (kept privately for them by Claude, on every device they open
+// this on); without that, in this browser only.
+let tasks = [], view = 'all', store = null;
+const KEY = 'ia-widget-todo', VIEW = 'ia-widget-view';
+try { view = localStorage.getItem(VIEW) || 'all'; } catch {}
+const UNIT = { w: 10080, d: 1440, h: 60, m: 1 };
+function parseTakes(s) {
+  s = String(s || '').toLowerCase().trim(); if (!s) return null;
+  let total = 0, any = false, last = '';
+  s.replace(/(\d+(?:\.\d+)?)\s*(weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m)?/g, (_, n, u) => {
+    const unit = u ? u[0] : (last === 'h' ? 'm' : last === 'd' ? 'h' : 'm');
+    total += parseFloat(n) * UNIT[unit]; any = true; last = unit; return '';
+  });
+  return any && total > 0 ? Math.round(total) : null;
+}
+function fmtTakes(m) {
+  if (!m) return '';
+  if (m >= 1440 && m % 1440 === 0) return `${m / 1440} ${m === 1440 ? 'day' : 'days'}`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return h ? (r ? `${h} h ${pad(r)}` : `${h} h`) : `${r} min`;
+}
+const late = (t) => { if (t.done || !t.due) return false; const d = new Date(), [h, m] = t.due.split(':').map(Number); return d.getHours() * 60 + d.getMinutes() > h * 60 + m; };
+const CHEERS = ['Nice one', 'Done and dusted', 'Look at you go', 'One less thing', 'Brilliant', 'Ticked off', 'Lovely work', 'That’s the way'];
+
+function drawTodos() {
+  document.querySelectorAll('.filters [data-f]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === view)));
+  const list = tasks.filter((t) => view === 'all' || (view === 'done' ? t.done : !t.done));
+  const focused = document.activeElement?.closest?.('.todo')?.dataset.id;
+  $('todos').innerHTML = list.map((t) => `<li class="todo${t.done ? ' done' : ''}" data-id="${esc(t.id)}">
+<button class="tick" type="button" aria-pressed="${t.done}" aria-label="${t.done ? 'Untick' : 'Tick'}: ${esc(t.text)}"><span>${t.done ? CHECK : ''}</span></button>
+<div class="main"><button class="text" type="button" title="Change">${esc(t.text)}</button>
+<div class="chips"><button class="chip${t.due ? (late(t) ? ' late' : '') : ' unset'}" type="button" data-edit="due">${t.due ? `${late(t) ? 'Late · ' : 'By '}${esc(t.due)}` : 'Finish by'}</button><button class="chip${t.takes ? '' : ' unset'}" type="button" data-edit="takes">${t.takes ? `Takes ${esc(fmtTakes(t.takes))}` : 'Takes'}</button></div></div>
+<button class="del" type="button" aria-label="Remove: ${esc(t.text)}">${X}</button></li>`).join('');
+  $('todos').hidden = !list.length;
+  const empty = { all: 'Nothing on the list yet.', open: 'Nothing open: all done.', done: 'Nothing done yet.' };
+  $('todo-empty').hidden = !!list.length; $('todo-empty').textContent = empty[view];
+  const openT = tasks.filter((t) => !t.done), mins = openT.reduce((n, t) => n + (t.takes || 0), 0);
+  $('todo-sum').textContent = openT.length ? `${openT.length} open${mins ? ` · about ${fmtTakes(mins)} together` : ''}` : (tasks.length ? 'All done.' : '');
+  $('clear-done').hidden = !tasks.some((t) => t.done);
+  if (focused) document.querySelector(`.todo[data-id="${CSS.escape(focused)}"] .tick`)?.focus({ preventScroll: true });
+}
+
+// storage: Claude's per-person store, else this browser
+const local = {
+  save() { try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch {} },
+  put() { this.save(); }, del() { this.save(); },
+};
+async function put(t) {
+  if (!store) return local.put();
+  const { id, ...body } = t;
+  try { await store.doc(id).set(body); } catch (e) { toast(e?.code === 'quota_exceeded' ? 'The list is full: clear some done tasks.' : 'That didn’t save just now.'); }
+}
+async function del(id) {
+  if (!store) return local.del();
+  try { await store.doc(id).delete(); } catch { toast('That didn’t go just now.'); }
+}
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+
+$('todo-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('todo-text').value.trim().slice(0, 200);
+  if (!text) { $('todo-text').focus(); return; }
+  const t = { id: newId(), text, done: false, due: $('todo-due').value || '', takes: parseTakes($('todo-takes').value), at: Date.now() };
+  $('todo-text').value = ''; $('todo-due').value = ''; $('todo-takes').value = '';
+  tasks.push(t); if (view === 'done') view = 'all'; drawTodos(); put(t);
+  $('todo-text').focus();
+});
+document.querySelector('.filters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  view = b.dataset.f; try { localStorage.setItem(VIEW, view); } catch {} drawTodos();
+});
+$('clear-done').onclick = () => {
+  const gone = tasks.filter((t) => t.done); if (!gone.length) return;
+  tasks = tasks.filter((t) => !t.done); drawTodos(); gone.forEach((t) => del(t.id));
+  toast(`Cleared ${gone.length} done`, { text: 'Undo', run: () => { tasks.push(...gone); tasks.sort((a, b) => a.at - b.at); drawTodos(); gone.forEach(put); } });
+};
+$('todos').addEventListener('click', (e) => {
+  const li = e.target.closest('.todo'); if (!li) return;
+  const t = tasks.find((x) => x.id === li.dataset.id); if (!t) return;
+  if (e.target.closest('.tick')) {
+    t.done = !t.done; t.doneAt = t.done ? Date.now() : null; drawTodos(); put(t);
+    if (t.done) celebrate(t.id);
+  } else if (e.target.closest('.del')) {
+    tasks = tasks.filter((x) => x !== t); drawTodos(); del(t.id);
+    toast(`Removed “${t.text.slice(0, 40)}”`, { text: 'Undo', run: () => { tasks.push(t); tasks.sort((a, b) => a.at - b.at); drawTodos(); put(t); } });
+  } else if (e.target.closest('.text')) editTodo(e.target.closest('.text'), t, 'text');
+  else if (e.target.closest('[data-edit]')) editTodo(e.target.closest('[data-edit]'), t, e.target.closest('[data-edit]').dataset.edit);
+});
+function editTodo(el, t, field) {
+  const input = Object.assign(document.createElement('input'), { className: 'edit' });
+  if (field === 'due') { input.type = 'time'; input.value = t.due || ''; }
+  else if (field === 'takes') { input.value = fmtTakes(t.takes); input.placeholder = '45 min'; }
+  else { input.value = t.text; input.maxLength = 200; }
+  input.setAttribute('aria-label', field === 'due' ? 'Finish by' : field === 'takes' ? 'Takes' : 'Task');
+  el.replaceWith(input); input.focus(); if (field !== 'due') input.select();
+  let over = false;
+  const end = (save) => {
+    if (over) return; over = true;
+    if (save) {
+      const v = input.value.trim();
+      if (field === 'text') { if (v && v !== t.text) { t.text = v.slice(0, 200); put(t); } }
+      else if (field === 'due') { if (v !== (t.due || '')) { t.due = v; put(t); } }
+      else { const m = parseTakes(v); if (m !== (t.takes || null)) { t.takes = m; put(t); } }
+    }
+    drawTodos();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') end(false); });
+  input.addEventListener('blur', () => end(true));
+}
+function celebrate(id) {
+  const li = document.querySelector(`.todo[data-id="${CSS.escape(id)}"]`); if (!li || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const word = Object.assign(document.createElement('span'), { className: 'cheer', textContent: CHEERS[Math.floor(Math.random() * CHEERS.length)] });
+  li.append(word);
+  for (let k = 0; k < 8; k++) {
+    const sp = document.createElement('span'), a = (k / 8) * Math.PI * 2;
+    sp.className = 'spark'; sp.style.setProperty('--x', `${Math.cos(a) * 26}px`); sp.style.setProperty('--y', `${Math.sin(a) * 26}px`);
+    li.append(sp); setTimeout(() => sp.remove(), 800);
+  }
+  setTimeout(() => word.remove(), 1500);
+}
+setInterval(() => { if (!document.hidden && !document.querySelector('.todo .edit')) drawTodos(); }, 60_000);
+
+function fromLocal(note) {
+  try { tasks = JSON.parse(localStorage.getItem(KEY) || '[]').filter((t) => t && typeof t.text === 'string'); } catch { tasks = []; }
+  $('todo-store').textContent = note;
+  drawTodos();
+}
+(async () => {
+  drawTodos();
+  $('todo-store').textContent = 'Opening your list…';
+  const [db, user] = await Promise.all([window.claude?.use?.('db').catch(() => null), window.claude?.use?.('user').catch(() => null)]);
+  const uid = await user?.id?.().catch(() => null);
+  if (!db || !uid) { fromLocal('Kept in this browser only.'); return; }
+  try { store = db.collection(`data/users/${uid}`); } catch { store = null; fromLocal('Kept in this browser only.'); return; }
+  const slow = setTimeout(() => { $('todo-store').textContent = 'Your list can’t be reached yet.'; }, 10_000);
+  store.onSnapshot((snap) => {
+    if (!snap.metadata.fromCache) clearTimeout(slow);
+    if (document.querySelector('.todo .edit')) return; // do not move a field being typed in
+    tasks = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((t) => typeof t.text === 'string').sort((a, b) => (a.at || 0) - (b.at || 0));
+    $('todo-store').textContent = snap.metadata.fromCache ? 'Your list, as last saved here.' : 'Your list, the same on every device you open this on.';
+    drawTodos();
+  }, () => { clearTimeout(slow); store = null; fromLocal('Your saved list can’t be reached: changes stay in this browser for now.'); });
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#todo-text,#todo-due,#todo-takes,#new-subject,#new-subject-step').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

@@ -1,10 +1,12 @@
-/* ==== Aadi's IA tracker (ia.html, src/pages/ia.js; data in content/ia.json) ====
+/* ==== Aadi's IA tracker (ia.html, src/pages/ia.js; its steps in a Google Sheet, src/pages/iaSheet.js) ====
    How far he has got overall, then one column a subject (Mathematics, Physics, Chemistry, Business
    Management, the Extended Essay), each step with its tick, read-only, and a Remind him button in
    each unfinished subject's head (its popup and note below). The site's own look: plum and gold, Raung
    for names, Lato for the small print, sharp corners. Its top bar is the bare pages' (bare.css); its
    heading is for screen readers only. */
 .ia { margin-top: 0; }
+/* (the box the page writes the tracker into again when the Sheet changes: no box of its own) */
+.ia-live { display: contents; }
 
 /* ---- overall ---- */
 .ia-overall { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; }

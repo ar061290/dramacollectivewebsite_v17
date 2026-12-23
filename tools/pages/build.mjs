@@ -29,6 +29,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PIECES, PUBLISHED, pieceHref, issueHref, EDITORS_NOTE } from '../../src/publication/pieces-data.js';
+import { sheetCSV, parseCSV, subjectsFromRows, updatedFromRows, realDay, trackerSig, trackerHTML } from '../../src/pages/iaSheet.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const readJSON = (path) => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -1402,19 +1403,20 @@ ${months.filter(([y, m]) => shows.some(inMonth([y, m]))).map(([y, m]) => `  <div
   return { side, bill };
 }
 
-// Aadi's IA tracker (ia.html, unlisted like To do): one column a subject, its steps from
-// content/ia.json, each ticked or not. The ticks are only ever set there (and the page written again);
-// nothing on the page can change one. A step marked "scrapped" (Math's first idea) is a turn in the
-// road: once it is ticked, the steps before it are shown as the idea left behind.
+// Aadi's IA tracker (ia.html, unlisted like To do): one column a subject, each step ticked or not.
+// The steps live in a Google Sheet (content/ia.json's "sheet"; src/pages/iaSheet.js says how it is
+// laid out), changed from the owner's IA widget or in Google Sheets: the page reads it again itself,
+// live (src/pages/ia.js), and the build writes it in at deploy (pullIA below), so the page as served
+// is as fresh as the last deploy. content/ia.json keeps the rest (the name, the reminders, the words a
+// subject's reminder uses) and the steps as they were, which the page shows if the Sheet cannot be read.
 // The file is checked first, and the build stops with the reason if something in it would not show
 // (a date not written YYYY-MM-DD, a "done" that is not true or false, no way to send a reminder).
 function readIA() {
   const ia = readJSON('content/ia.json');
   const bad = (why) => { throw new Error(`content/ia.json: ${why}`); };
-  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ia.updated ?? ''));
-  const day = ymd && new Date(Date.UTC(+ymd[1], +ymd[2] - 1, +ymd[3]));
-  if (!day || day.getUTCMonth() !== +ymd[2] - 1 || day.getUTCDate() !== +ymd[3]) bad(`"updated" should be a date written YYYY-MM-DD, not ${JSON.stringify(ia.updated)}`);
+  if (!realDay(ia.updated)) bad(`"updated" should be a date written YYYY-MM-DD, not ${JSON.stringify(ia.updated)}`);
   if (typeof ia.person !== 'string' || !ia.person.trim()) bad('"person" is missing');
+  if (ia.sheet != null && !/^[\w-]{20,100}$/.test(ia.sheet)) bad('"sheet" should be the Google Sheet\'s id (the part of its address after /d/)');
   if (!Array.isArray(ia.subjects) || !ia.subjects.length) bad('"subjects" is missing');
   for (const s of ia.subjects) {
     if (!s.key || !s.name || !Array.isArray(s.steps) || !s.steps.length) bad(`a subject needs a "key", a "name" and its "steps" (${JSON.stringify(s.name ?? s.key)})`);
@@ -1429,49 +1431,39 @@ function readIA() {
   if (!/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(r.email ?? '')) bad('"remind.email" should be the address the email copy goes to');
   return ia;
 }
-const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.4 8.4l3 3 6.2-6.6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"/></svg>';
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function iaTracker(pad) {
+// The Sheet's steps and date, read once a build (null: no sheet named, or it could not be read in 10
+// seconds; the steps in content/ia.json are written in instead, and the page reads the Sheet itself)
+let iaLive;
+async function pullIA() {
+  if (iaLive !== undefined) return iaLive;
+  iaLive = null;
   const ia = readIA();
-  const count = (steps) => [steps.filter((s) => s.done).length, steps.length];
-  const all = ia.subjects.flatMap((s) => s.steps);
-  const [done, total] = count(all);
-  const [y, m, d] = ia.updated.split('-').map(Number);
-  const updated = `${d} ${MONTH_NAMES[m - 1]} ${y}`;
-  const bar = (n, of, label, cls) => `<div class="${cls}" role="progressbar" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${n}" aria-valuetext="${n} of ${of} ${of === 1 ? 'step' : 'steps'} done"><span style="--p: ${of ? n / of : 0}"></span></div>`;
-  const col = (s) => {
-    const [n, of] = count(s.steps);
-    const turn = s.steps.findIndex((st) => st.kind === 'scrapped' && st.done);
-    const steps = s.steps.map((st, i) => {
-      const cls = ['ia-step', st.done ? 'is-done' : '', st.kind === 'scrapped' ? 'ia-step--scrapped' : '', turn > i ? 'is-left-behind' : ''].filter(Boolean).join(' ');
-      return `    <li class="${cls}"><span class="ia-tick">${st.done ? TICK : ''}</span><span class="ia-step__label">${esc(st.label)}</span><span class="sr-only">: ${st.done ? 'done' : 'not done yet'}</span></li>`;
-    });
-    // Remind him (src/pages/ia.js), until the subject is done; then, in its place, Congratulate him (the
-    // owner's call, 13 Dec 2026); shown once scripts run
-    const remind = n < of
-      ? `\n      <button class="ia-col__remind" type="button" data-ia-remind data-what="${esc(s.what ?? `${s.name} IA`)}" data-done="${n}" data-total="${of}" aria-label="Remind ${esc(ia.person)} about ${esc(s.name)}" hidden>Remind him</button>`
-      : `\n      <button class="ia-col__remind ia-col__remind--cheer" type="button" data-ia-cheer data-what="${esc(s.what ?? `${s.name} IA`)}" data-done="${n}" data-total="${of}" aria-label="Congratulate ${esc(ia.person)} on ${esc(s.name)}" hidden>Congratulate him</button>`;
-    return `<li class="ia-col${n === of ? ' is-complete' : ''}" data-subject="${esc(s.key)}">
-  <header class="ia-col__head">
-    <h2 class="ia-col__name">${esc(s.name)}</h2>
-    <div class="ia-col__meta">
-      <p class="ia-col__count"><span class="ia-col__done">${n}</span> / ${of}</p>${remind}
-    </div>
-  </header>
-  ${bar(n, of, `${s.name}: steps done`, 'ia-bar ia-col__bar')}
-  <ol class="ia-steps">
-${steps.join('\n')}
-  </ol>
-</li>`;
-  };
-  const html = `<div class="ia-overall" data-ia-done="${done}" data-ia-total="${total}">
-  <p class="ia-overall__count"><span class="ia-overall__n">${done}</span> of ${total} steps done</p>
-  <p class="ia-overall__updated">Updated ${esc(updated)}</p>
-</div>
-${bar(done, total, 'All the IAs: steps done', 'ia-bar ia-overall__bar')}
-<ul class="ia-grid">
-${ia.subjects.map(col).join('\n')}
-</ul>`;
+  if (!ia.sheet) return null;
+  try {
+    const get = async (tab) => {
+      const res = await fetch(sheetCSV(ia.sheet, tab), { signal: AbortSignal.timeout(10_000) });
+      if (!res.ok) throw new Error(`the ${tab} tab answered ${res.status}`);
+      return parseCSV(await res.text());
+    };
+    const [steps, info] = await Promise.all([get('Steps'), get('Info')]);
+    const subjects = subjectsFromRows(steps, ia.subjects);
+    if (!subjects) throw new Error('its Steps tab has no Subject, Step and Done columns, or no steps');
+    iaLive = { subjects, updated: updatedFromRows(info) ?? ia.updated };
+    console.log(`ia.html: ${subjects.reduce((n, s) => n + s.steps.length, 0)} steps from the Google Sheet`);
+  } catch (e) {
+    console.warn(`ia.html: the Google Sheet could not be read (${e.message}); the steps in content/ia.json are written in instead`);
+  }
+  return iaLive;
+}
+function iaTracker(pad) {
+  const base = readIA();
+  const ia = { ...base, ...(iaLive ?? {}) };
+  // the page's script reads the Sheet again from data-sheet, matches a subject by name to its key and
+  // reminder words in data-known, and writes the tracker again only when data-sig no longer matches
+  const known = JSON.stringify(base.subjects.map(({ key, name, what }) => ({ key, name, ...(what ? { what } : {}) })));
+  const html = `<div class="ia-live" data-ia-live${base.sheet ? ` data-sheet="${esc(base.sheet)}"` : ''} data-person="${esc(base.person)}" data-known="${esc(known)}" data-sig="${trackerSig(ia)}" data-updated="${ia.updated}">
+${trackerHTML(ia)}
+</div>`;
   return html.split('\n').map((l, i) => (i && l ? pad + l : l)).join('\n');
 }
 
@@ -1544,7 +1536,7 @@ export async function build(only = []) {
       out = fill(out, 'flash-plays-side', indentBy(side, '      '), '      ');
       out = fill(out, 'flash-plays', indentBy(bill, '    '), '    ');
     }
-    if (key === 'ia') out = fill(out, 'ia', iaTracker('      '), '      ');
+    if (key === 'ia') { await pullIA(); out = fill(out, 'ia', iaTracker('      '), '      '); }
     if (key === 'ia') out = fill(out, 'ia-remind', iaRemind('    '), '    ');
     out = out.replace(/(<a [^>]*data-instagram[^>]*href=")[^"]*(")/g, `$1${INSTAGRAM.href}$2`);
     if (crlf) out = out.replace(/\n/g, '\r\n');
