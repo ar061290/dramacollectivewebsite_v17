@@ -113,6 +113,7 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
 
   const kit = { reduced, lite, phone, pointer, tilt };
   const snow = setupSnow(kit);
+  kit.snow = snow; // (its banks along lines: src/season/ground.js)
   // (a task ticked done on the to-do page: a present from the sky)
   const onTaskDone = (e) => snow.gift(e.detail?.x);
   document.addEventListener('dc:task-done', onTaskDone);
@@ -212,7 +213,7 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
   // the flash plays: scenes and lights on the cards, tinsel on the calendar; and the coming-soon sign's
   // tinsel (src/season/flashplays.js)
   if (document.querySelector('.fp-play, [data-fp-cal], .soon__sign')) cleanups.push(setupFlashPlays(kit, { pointer }));
-  // Apply now: snow along the rule between one role and the next, a snowman's makings in it; only under
+  // Apply now: snow along the rule between one role and the next; only under
   // the role's name column, where nothing stands above the rule (the owner's call, 11 Dec: the duties'
   // words come down to it on the right); across it all where the role is one column
   const roleLines = [...document.querySelectorAll('[data-roles] .role + .role')].map((role) => {
@@ -222,13 +223,13 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     return line;
   });
   if (roleLines.length) {
-    cleanups.push(setupSnowGround(roleLines, { ...kit, pointer: { add: (h) => pointer.add(h, 21) } }));
+    cleanups.push(setupSnowGround(roleLines, kit));
     cleanups.push(() => roleLines.forEach((l) => l.remove()));
   }
-  // snow along the rule under a heading, a snowman's makings in it and no presents (the owner's calls, 11
+  // snow along the rule under a heading, no presents in it (the owner's calls, 11
   // Dec): the publication's This month, a writer's page's Out now and Upcoming; in the empty stretch of the
   // heading's last line (between This month and the issue's name; after Out now)
-  for (const head of document.querySelectorAll('.pub-collection__head, .writer-col__title')) cleanups.push(snowUnderHead(head, kit, { add: (h) => pointer.add(h, 21) }));
+  for (const head of document.querySelectorAll('.pub-collection__head, .writer-col__title')) cleanups.push(snowUnderHead(head, kit));
   // the writers' page: the cover laid over the statue's book is the snowy one the statue draws
   // (src/scene/writerStatue.js), so nothing changes as it is laid there
   const wfront = document.querySelector('.wbook__front');
@@ -237,10 +238,9 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     wfront.src = new URL('xmas/cover-october-2026.webp', document.baseURI).href;
     cleanups.push(() => wfront.setAttribute('src', was));
   }
-  // the publication's banner: snow along its top, riding with it, and nothing of a snowman's in it (the
-  // owner's call, 11 Dec); a toy carried down to it from a strip of snow above is left there (yard.js)
-  // the publication's Write for us: a strip of snow along the top of its box with a snowman's makings
-  // and gifts at either end, the middle left clear (the box clips: the strip is on a line laid just
+  // the publication's banner: snow along its top, riding with it (below)
+  // the publication's Write for us: a strip of snow along the top of its box with gifts
+  // at either end, the middle left clear (the box clips: the strip is on a line laid just
   // over it); All the pieces, above it, a wall no toy goes through, its top a floor they rest on
   const wbox = document.querySelector('.pub-writers__box');
   if (wbox) {
@@ -248,10 +248,10 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     line.className = 'xmas-box-line';
     line.setAttribute('aria-hidden', 'true');
     wbox.before(line);
-    cleanups.push(setupSnowGround([line], { ...kit, gifts: lite ? 1 : 2, ends: 0.26, sets: 2, pointer: { add: (h) => pointer.add(h, 21) } }), () => line.remove());
+    cleanups.push(setupSnowGround([line], { ...kit, gifts: lite ? 1 : 2, ends: 0.26, sets: 2 }), () => line.remove());
   }
   // the production's Event details and its stage planner's door: a strip of snow along the top of each,
-  // a snowman's makings and presents in it (the owner's call, 11 Dec). The door clips what is in it and
+  // presents in it (the owner's call, 11 Dec). The door clips what is in it and
   // stands in a grid: each strip is on a line laid over the box's top from outside it (out of the
   // grid's flow), kept to the box as the page reflows
   for (const box of document.querySelectorAll('main .act.event, main .planner-door')) {
@@ -268,15 +268,14 @@ export function setupChristmas({ reduced, arrivedVeiled = false }) {
     ro.observe(host);
     // (two presents on each: a strip gives a narrow line fewer, by its width, so the door's narrower line asks for more)
     const gifts = lite ? 1 : box.offsetWidth < 900 ? 4 : 2;
-    cleanups.push(setupSnowGround([line], { ...kit, gifts, pointer: { add: (h) => pointer.add(h, 21) } }), () => { ro.disconnect(); line.remove(); host.style.position = was; });
+    cleanups.push(setupSnowGround([line], { ...kit, gifts }), () => { ro.disconnect(); line.remove(); host.style.position = was; });
   }
   const allPieces = document.querySelector('.pub-pieces__all');
   if (allPieces) {
-    cleanups.push(setupSnowGround([allPieces], { ...kit, empty: true, bare: true, pointer: { add: (h) => pointer.add(h, 21) } }));
     cleanups.push(addWall(allPieces));
   }
   const banner = document.querySelector('.pub-ticker');
-  if (banner) cleanups.push(setupSnowGround([banner], { ...kit, empty: true, pointer: { add: (h) => pointer.add(h, 21) } }));
+  if (banner) cleanups.push(setupSnowGround([banner], kit));
 
   // the Core team's and the writers' panel (<dialog class="spotlight">): lights across the top of its words
   // (not over the photo, the owner's call, 11 Dec: beside it on a wide screen, under it on a phone), snow along
@@ -409,11 +408,11 @@ function capTheEmblem(emblem) {
 }
 
 /**
- * A strip of snow along the rule under a heading (its bottom border), with a snowman's makings in it
+ * A strip of snow along the rule under a heading (its bottom border)
  * (src/season/ground.js), across the widest stretch of the heading's last line with no words in it.
  * @returns {() => void}
  */
-function snowUnderHead(head, kit, pointer) {
+function snowUnderHead(head, kit) {
   const host = getComputedStyle(head).position === 'static';
   if (host) head.classList.add('xmas-pile-host');
   const line = document.createElement('div');
@@ -443,6 +442,6 @@ function snowUnderHead(head, kit, pointer) {
   fit();
   const ro = new ResizeObserver(fit);
   ro.observe(head);
-  const off = setupSnowGround([line], { ...kit, pointer });
+  const off = setupSnowGround([line], kit);
   return () => { off(); ro.disconnect(); line.remove(); if (host) head.classList.remove('xmas-pile-host'); };
 }

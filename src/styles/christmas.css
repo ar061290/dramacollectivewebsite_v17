@@ -6,6 +6,8 @@ html[data-season="christmas"] { --z-topbar: 17; }
 
 .xmas-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
 .xmas-lights { position: fixed; left: 0; top: 0; width: 100%; height: 230px; z-index: 16; pointer-events: none; }
+/* over a snowball, or a present in the snow, that can be picked up (src/season/snow.js) */
+html.is-xmas-over, html.is-xmas-over * { cursor: grab !important; }
 html.is-xmas-grabbing, html.is-xmas-grabbing * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
 
 /* the sleigh, and the snow over the curtain (src/season/santa.js) */
@@ -253,8 +255,6 @@ html[data-season="christmas"] .ia-bar > span {
 /* (the desk calendar's: in front of its pages as they turn over the spiral) */
 .xmas-tinsel--cal { transform: translateZ(3px); }
 
-/* snow along a rule in a page, with a snowman's makings (src/season/ground.js) */
-.xmas-ground { position: absolute; left: 0; z-index: 2; pointer-events: none; }
 /* Apply now: the strip's line, under a role's name column (src/season/christmas.js): the role's grid is
    5fr 7fr with a gap (apply.css) */
 .xmas-role-snow { position: absolute; left: 0; top: -1px; width: calc((100% - var(--space-7)) * 5 / 12); height: 0; }

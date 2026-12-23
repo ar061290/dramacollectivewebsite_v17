@@ -1,6 +1,6 @@
 // Christmas on the Core team page (src/season/christmas.js, loaded only there). The film at the foot of
 // the page (the "Collective at work" strip) gets the footer's treatment: snow lying along its top edge,
-// with a snowman's makings and a few presents in it (src/season/ground.js), and heaps of presents at its
+// with a few presents in it (src/season/ground.js), and heaps of presents at its
 // two ends (src/season/pile.js), all to be picked up and thrown. And a garden gnome with a slingshot
 // (src/season/gnome.js), throwing snowballs at the team: at the grid while it is on the screen, sitting
 // in the film's snow while that is. (The panel's lights and snow: src/season/christmas.js; the hats:

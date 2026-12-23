@@ -1,12 +1,11 @@
-// Christmas: every patch of snow on the page with a snowman's makings in it (the strips along lines,
-// src/season/ground.js; the footer's drift, src/season/snow.js; the publication's banner), and the toys
-// between them. A toy taken up leaves its patch (with whatever is stuck on it) and is carried anywhere on
-// the page, drawn over it; let go, it falls (thrown, it flies) until it comes down into a patch's snow
-// from above, and is that patch's: no edges but those (the owner's call, 11 Dec: a writer's Upcoming, Out
-// now and the banner the only floors). In the air it is in the page's own frame, so the page scrolling
-// carries it; each patch has its own frame (x across it, y up from its line: negative).
+// Christmas: every bank of snow on the page (src/season/snow.js), and the snowballs and presents between them.
+// One taken up leaves its bank (with whatever stands on it) and is carried anywhere on the page, drawn
+// over it; let go, it falls (thrown, it flies) until it comes down on a bank's snow, or on a snowball
+// lying there, from above, and is that bank's: no edges but those. In the air it is in the page's own
+// frame, so the page scrolling carries it; each bank has its own frame (x along it, y up from its line).
+// A snowball that finds nothing under it falls out of the page; a present goes back where it came from.
 //
-// A patch: { man, W, up, live(), origin() -> [x, y] on the screen of its frame's (0, 0), kick() }.
+// A bank: { pit, live(), origin() -> [x, y] on the screen of its frame's (0, 0), kick() }.
 import { drawToys } from './snowman.js';
 
 const yards = new Set();
@@ -87,10 +86,8 @@ const paint = () => {
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, w, h);
   g.translate(-scrollX, 0);
-  for (const a of air) drawToys(g, a.items, -scrollY);
+  for (const a of air) drawToys(g, a.items, 0, -scrollY);
 };
-// (the lowest point of a toy, below its middle)
-const below = (it) => ('r' in it ? it.r : it.h / 2);
 const move = (items, dx, dy) => { for (const x of items) { x.x += dx; x.px += dx; x.y += dy; x.py += dy; } };
 
 const frame = (now) => {
@@ -104,35 +101,30 @@ const frame = (now) => {
     a.vx *= 0.99;
     const ox0 = a.lead.x, oy0 = a.lead.y;
     let dx = a.vx * k;
-    const wall = innerWidth + scrollX - 8;
-    if (a.lead.x + dx < scrollX + 8 || a.lead.x + dx > wall) { a.vx = -a.vx * 0.4; dx = 0; }
-    move(a.items, dx, a.vy * k);
-    // into a patch's snow from above: its now, in its frame, on its way down still
-    const x = a.lead.x - scrollX, foot = a.lead.y - scrollY + below(a.lead);
+    // (a present stays on the page at its sides; a snowball falls on past them)
+    const wall = innerWidth + scrollX - 8, gift = a.lead.type === 'gift';
+    if (gift && (a.lead.x + dx < scrollX + 8 || a.lead.x + dx > wall)) { a.vx = -a.vx * 0.4; dx = 0; }
+    const dy = a.vy * k;
+    move(a.items, dx, dy);
+    if (!gift) for (const b of a.items) b.turn += dx / b.r;
+    // onto a bank's snow, or a snowball on it, from above
     for (const q of yards) {
-      if (!q.man || !q.W) continue;
+      if (!q.live()) continue;
       const [ox, oy] = q.origin();
-      if (x < ox || x > ox + q.W || foot < oy - q.up || foot > oy + 6) continue;
-      // (only from above: through its line from under it, never)
-      if (foot - a.vy * k > oy + 2) continue;
-      for (const it of a.items) { it.px = it.x - a.vx; it.py = it.y - a.vy; }
+      const on = q.pit.lands(a.lead, a.lead.x - scrollX - ox, a.lead.y - scrollY - oy, Math.max(0, dy), a.items.length);
+      if (!on) continue;
       move(a.items, -ox - scrollX, -oy - scrollY);
-      q.man.accept(a.items, 0, 0);
+      q.pit.accept(a.items, on, a.vx);
       q.kick();
       air.splice(i, 1);
       break;
     }
     if (air[i] === a && walls.size) fend(a, ox0, oy0);
-    // (down past the foot of the page with nothing under it: back into the patch it came from)
-    if (air[i] === a && a.lead.y > document.documentElement.scrollHeight + 200) {
-      const q = a.home;
-      const [ox, oy] = q.origin();
-      move(a.items, -(a.lead.x - (ox + scrollX + q.W / 2)), -(a.lead.y - (oy + scrollY - q.up)));
-      move(a.items, -ox - scrollX, -oy - scrollY);
-      for (const it of a.items) { it.px = it.x; it.py = it.y; }
-      q.man.accept(a.items, 0, 0);
-      q.kick();
+    // (down past the foot of the page with nothing under it)
+    if (air[i] === a && a.lead.y > document.documentElement.scrollHeight + 60) {
       air.splice(i, 1);
+      const q = a.home;
+      if (gift && q) { a.lead.x = 40 + Math.random() * 60; a.lead.y = -20; q.pit.accept(a.items, true, 0); q.kick(); }
     }
   }
   paint();
@@ -142,16 +134,23 @@ const frame = (now) => {
 const kick = () => { raf ||= requestAnimationFrame(frame); };
 addEventListener('scroll', () => { if (air.length) paint(); }, { passive: true });
 
+/** Snowballs gone over the end of their bank: in its frame still, on their way down now. */
+export function launch(yard, items, vx) {
+  const [x0, y0] = yard.origin();
+  move(items, x0 + scrollX, y0 + scrollY);
+  air.push({ items, lead: items[0], held: false, vx, vy: 0.4, home: yard });
+  kick();
+}
+
 /**
- * A toy taken up from `yard` (`grab`, from its snowman's makings' hit): the pointer's handlers for it.
- * Taken up, it leaves the patch; let go, it falls, or flies as it was thrown.
+ * What is taken up from a bank (`item`, from its pit's hit): the pointer's handlers for it.
+ * Taken up, it leaves the bank; let go, it falls, or flies as it was thrown.
  */
-export function carry(yard, grab, lx, ly) {
-  const item = grab.item;
+export function carry(yard, item, lx, ly) {
   let a = null, ox = 0, oy = 0, hist = [];
   return {
     down() {
-      const items = yard.man.release(item);
+      const items = yard.pit.release(item);
       yard.kick();
       const [x0, y0] = yard.origin();
       move(items, x0 + scrollX, y0 + scrollY);
@@ -167,7 +166,6 @@ export function carry(yard, grab, lx, ly) {
       const px = nx + scrollX, py = ny + scrollY, fx = item.x, fy = item.y;
       move(a.items, px + ox - item.x, py + oy - item.y);
       if (walls.size) fend(a, fx, fy);
-      for (const it of a.items) { it.px = it.x; it.py = it.y; }
       hist.push([px, py, performance.now()]);
       if (hist.length > 5) hist.shift();
       paint();

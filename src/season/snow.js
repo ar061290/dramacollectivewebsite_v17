@@ -1,19 +1,25 @@
 // Christmas (src/season/christmas.js): the snow. One canvas over the page for the falling flakes, under the
 // top bar and never over the footer (it stops at the footer's top edge, so the footer stands in front of
-// it). Snow lying on the page's headings (on the eyebrow over each, or the heading's top, as wide as the
-// block of words) gathers from the sky once their words have come to rest, a little flurry falling onto
-// them; a deep drift lies along the footer's top edge, with a few presents in it and the makings of a
-// snowman (where the publication's banner is, none: the snow lies along the banner instead). What lies is drawn on canvases of
-// its own in the page, so it moves with the page exactly. Flakes that land on lying snow add to it. A drift is scooped by dragging across it (the scooped snow falls, and the
-// sky fills it in again); the presents are picked up, thrown and dropped (src/season/verlet.js); on a
-// phone the footer's drift slides left and right with the tilt, the presents with it. A shower of big
-// flakes on demand (the theme switch, the curtain). With reduced motion: no falling snow, the drifts
-// still lie there and the toys still move only when moved.
+// it). It lies in banks: on the page's headings (on the eyebrow over each, or the heading's top, as wide as
+// the block of words), where it gathers once their words have come to rest; along the top of blocks and
+// lines; and, deep, along the footer's top edge, a few presents in it. A bank is drawn on a canvas of its own
+// in the page, so it moves with the page exactly.
+// How it behaves is the owner's call of 24 Dec, after the snow on claude.ai's new chat: a bank lies part
+// deep and goes on growing as it snows; the pointer sweeping along it (a finger, on a touch screen) clears it
+// down to a film and rolls what it clears into a snowball before it, which grows, and drops off the end; the
+// bare stretch snows over again. Snowballs are picked up, thrown and stacked, and stacked are a snowman
+// (src/season/snowman.js, yard.js; what it all looks like: snowart.js).
+// The presents are picked up, thrown and dropped (src/season/verlet.js); on a phone the footer's bank slides
+// left and right with the tilt, the presents with it. A shower of big flakes on demand (the theme switch,
+// the curtain). With reduced motion: no falling snow, the banks still lie there and the toys still move only
+// when moved.
 import { World } from './verlet.js';
-import { makeSnowman } from './snowman.js';
-import { addYard, carry as carryToy } from './yard.js';
+import { makePit, newBall, eye } from './snowman.js';
+import { addYard, carry as carryToy, launch } from './yard.js';
+import { paper, edge, onLightPage, flakeSprites, FLAKES } from './snowart.js';
 
 const CELL = 3; // a drift's width per height sample (px)
+const FILM = 1.8; // what a sweep leaves lying (px)
 
 export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   const canvas = document.createElement('canvas');
@@ -31,35 +37,31 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   };
   resize();
 
-  // a flake, drawn once and stamped
-  const sprite = document.createElement('canvas');
-  sprite.width = sprite.height = 32;
-  {
-    const s = sprite.getContext('2d'), grad = s.createRadialGradient(16, 16, 0, 16, 16, 16);
-    grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.45, 'rgba(255,255,255,.85)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    s.fillStyle = grad;
-    s.fillRect(0, 0, 32, 32);
-  }
-
-  // ---- the falling flakes (and the scooped clumps and the showers' big flakes) ----
-  const COUNT = reduced ? 0 : lite ? 60 : phone ? 90 : 150;
+  // ---- the falling flakes (and the crumbs of a sweep and the showers' big flakes) ----
+  const scrapSets = flakeSprites();
+  let scraps = scrapSets[0];
+  const COUNT = reduced ? 0 : Math.round(Math.max(24, Math.min(lite ? 45 : phone ? 60 : 120, (W * H) / 18500)));
   const flakes = [];
+  // (r: half its size; fall: its speed once falling, px a frame)
   const flake = (y = Math.random() * H, big = false) => ({
     x: Math.random() * W,
     y,
-    r: big ? 2.6 + Math.random() * 3.2 : 0.7 + Math.random() * 2.1,
-    vy: 0,
+    r: big ? 3.2 + Math.random() * 2.8 : 1.1 + Math.random() * 1.5,
+    fall: big ? 1.3 + Math.random() * 0.8 : 0.33 + Math.random() * 0.33,
+    vy: 0.4,
     vx: 0,
+    drift: -0.05 + (Math.random() - 0.5) * 0.16,
     phase: Math.random() * Math.PI * 2,
     sway: 0.3 + Math.random() * 0.7,
-    a: big ? 0.95 : 0.45 + Math.random() * 0.5,
+    turn: Math.random() * 6.3,
+    spin: (Math.random() - 0.5) * 0.03,
+    img: Math.floor(Math.random() * FLAKES),
+    a: big ? 0.95 : 0.5 + Math.random() * 0.4,
     big,
     once: false,
   });
   for (let i = 0; i < COUNT; i++) flakes.push(flake());
-  const clumps = []; // snow scooped off a drift: falls by gravity, lands on what is under it
+  const clumps = []; // crumbs of a sweep: they fall by gravity, and land on what is under them
 
   // ---- the drifts: on the headings, on a few blocks, and along the footer's top ----
   // Each has its own small canvas in the page, in the box round what it lies on, so the page carries it
@@ -72,33 +74,67 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   const drifts = [];
   let headsAt = 0, seenAt = 0; // (when the drifts were last sized, and looked at)
   const DEPTH = lite ? 11 : 15;
-  // the most a drift holds at each point: lumps of a few sizes, smoothed, tapering at the ends
-  const capOf = (n, depth, wavy) => {
-    const cap = new Float32Array(n);
-    let v = 0, target = 0;
-    for (let i = 0; i < n; i++) {
-      if (i % (wavy ? 14 : 9) === 0) target = (Math.random() - 0.5) * (wavy ? 0.7 : 0.35);
-      v += (target - v) * 0.12;
-      const t = i / (n - 1), ends = Math.min(1, Math.sin(Math.PI * t) * (wavy ? 8 : 2.6));
-      cap[i] = Math.max(0, depth * ends * (0.82 + v) * 1.3);
-    }
+  // a slow wave along a bank, no two alike (about 0, to about 1 either way)
+  const waves = () => {
+    const p = [70, 31, 12].map((l) => [l * (0.8 + Math.random() * 0.5), Math.random() * 6.3]);
+    return (x) => 0.55 * Math.sin(x / p[0][0] + p[0][1]) + 0.32 * Math.sin(x / p[1][0] + p[1][1]) + 0.13 * Math.sin(x / p[2][0] + p[2][1]);
+  };
+  // the most a drift holds at each point: long low swells, its ends rounded off
+  const capOf = (n, depth) => {
+    const cap = new Float32Array(n), wave = waves();
+    for (let i = 0; i < n; i++) cap[i] = depth * 1.45 * (0.86 + 0.2 * wave(i * CELL)) * rounded(Math.min(i, n - 1 - i), depth);
     return cap;
   };
-  // (full: lying there already, as the footer's and a block's are; a heading's fills from the sky)
-  const makeDrift = (w, depth, wavy, full) => {
+  const rounded = (cells, depth) => { const t = Math.min(1, (cells * CELL + 1) / Math.max(6, depth * 0.9)); return Math.sqrt(1 - (1 - t) * (1 - t)); };
+  // a heading's drift is only as long as the words that are there: its ends are rounded off at theirs
+  const capToWords = (d) => {
+    const { open, n } = d;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum = (sum * 31 + open[i] + 1) | 0;
+    if (sum === d.openSum) return;
+    d.openSum = sum;
+    d.whole ||= capOf(n + 24, d.depth).subarray(12, 12 + n);
+    if (d.whole.length !== n) d.whole = capOf(n + 24, d.depth).subarray(12, 12 + n);
+    let from = 0;
+    for (let i = 0; i < n; i++) { from = open[i] ? from + 1 : 0; d.cap[i] = from; }
+    let to = 0;
+    for (let i = n - 1; i >= 0; i--) { to = open[i] ? to + 1 : 0; const c = Math.min(d.cap[i], to); d.cap[i] = c ? d.whole[i] * rounded(c - 1, d.depth) : 0; }
+  };
+  // (full: part deep already, as the footer's and a block's are; a heading's fills from the sky)
+  const makeDrift = (w, depth, full) => {
     const n = Math.max(4, Math.round(w / CELL));
-    const cap = capOf(n, depth, wavy);
-    const h = full ? cap.map((c) => c / 1.3) : new Float32Array(n);
-    return { h, cap, n, max: depth * 1.35, w, x: 0, y: 0, on: false, dirty: true };
+    const cap = capOf(n, depth), h = new Float32Array(n), foot = new Float32Array(n), a = waves(), b = waves();
+    // (its underside is not a ruled line either: it hangs over the edge a little, here more, there less)
+    for (let i = 0; i < n; i++) { foot[i] = Math.max(0.4, Math.min(1.4, depth / 14) * (1.5 + 1.5 * a(i * CELL))); if (full) h[i] = cap[i] * (0.62 + 0.12 * b(i * CELL)); }
+    return { h, cap, sole: foot, drop: new Float32Array(n), n, max: depth * 1.75, w, x: 0, y: 0, on: false, dirty: true };
   };
   // (a block's or the footer's drift is full along all its new length; a heading's new length is bare,
   // to be filled from the sky; what lay on the old length stays, unless it was only the first stand-in)
   const resizeDrift = (d, w) => {
     const old = d.h, full = !!d.ledge || !!d.foot;
-    Object.assign(d, makeDrift(w, d.depth, full, full));
+    Object.assign(d, makeDrift(w, d.depth, full));
     if (old.length >= 5) d.h.set(old.subarray(0, Math.min(old.length, d.n)));
     for (let i = 0; i < d.n; i++) d.h[i] = Math.min(d.h[i], d.cap[i]);
+    d.pit.setWidth(w);
+    d.cornerN = 0;
+    if (d.gifts && !d.given && w > 60) { d.given = true; d.pit.giveGifts(d.zones, Math.max(1, Math.round(d.gifts * Math.min(1, w / 1200)))); }
   };
+  // the snowballs and presents on a drift (src/season/snowman.js), and the drift as somewhere for others to
+  // come down on (src/season/yard.js)
+  const settleIn = (d) => {
+    d.maxR = d.foot ? (lite ? 22 : 27) : Math.max(13, Math.min(21, d.depth * 1.4));
+    d.pit = makePit({
+      W: d.w,
+      // (no snow to lie on past the ends, nor over words that have gone)
+      floor: (x) => { const i = Math.floor(x / CELL); return i < 0 || i >= d.n || (d.shut && d.shut[i] >= 2) ? null : d.drop[i] - d.h[i]; },
+      spill: (items, vx) => launch(d.yard, items, vx),
+    });
+    d.yard = { pit: d.pit, live: () => d.on, origin: () => [d.x, d.y], kick: () => { d.dirty = true; kick(); } };
+    d.offYard = addYard(d.yard);
+    drifts.push(d);
+    return d;
+  };
+  const takeOff = (d) => { d.offYard(); d.canvas?.remove(); const i = drifts.indexOf(d); if (i >= 0) drifts.splice(i, 1); };
 
   // a drift's canvas, in the nearest box round what it lies on that does not cut off what stands above
   // it (made a positioned box if it is not one)
@@ -133,16 +169,14 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   const heads = [...document.querySelectorAll('main h1, main h2')].filter((el) => !el.classList.contains('sr-only') && !el.closest('footer.curtain, .topbar, [hidden], .gal-spiral, dialog, .ia-col')).slice(0, 14);
   for (const el of heads) {
     const eyebrow = el.previousElementSibling?.matches?.('.eyebrow') ? el.previousElementSibling : null;
-    drifts.push({ ...makeDrift(10, DEPTH, false, false), el, top: eyebrow || el, eyebrow, lede: null, depth: DEPTH, off: -2, shown: false, still: 0, hidden: 0 });
+    settleIn({ ...makeDrift(10, DEPTH, false), el, top: eyebrow || el, eyebrow, lede: null, depth: DEPTH, off: -2, shown: false, still: 0, hidden: 0 });
   }
   // and along the top edge of a few blocks, a deep drift as wide as the block (the publication's Write
   // for us; others asked for by a page: [data-xmas-ledge], or by src/season/team.js through addLedge)
   // (pick: the block it lies on changes, as an issue's front card does: found again as it is sized)
-  const ledge = (el, depth = lite ? 14 : 18, pick = null) => {
-    const d = { ...makeDrift(10, depth, true, true), el, top: el, ledge: true, depth, off: 0, pick, shown: true, still: 999, hidden: 0 };
-    drifts.push(d);
-    return d;
-  };
+  // (more: `exact`, a line rather than a block: the snow as long as it and no longer; `gifts`, `zones`:
+  // presents in it, and in which shares of its length)
+  const ledge = (el, depth = lite ? 14 : 18, pick = null, more = {}) => settleIn({ ...makeDrift(10, depth, true), el, top: el, ledge: true, depth, off: 0, pick, shown: true, still: 999, hidden: 0, ...more });
   for (const el of document.querySelectorAll('.iss__first, .ring__grid, .iss__footer, .ring__footer, .gal-footer, .pub-pieces__toggle, .pub-pieces__filter-btn, .contact-card, [data-fillout-id], .ia-col, .role__skills li, .role__apply, .todo__input, .todo__add button[type="submit"], .todo__mini, .todo__card, .write-form__cover, .gal-jump__link, .issue__lead, .pub-pieces__all, [data-xmas-ledge]')) ledge(el, el.matches('.iss__first, .ring__grid, .issue__lead') ? 12 : el.matches('.iss__footer, .ring__footer, .gal-footer') ? 9 : el.matches('.pub-pieces__toggle, .pub-pieces__filter-btn, .role__skills li, .gal-jump__link') ? 6 : el.matches('.role__apply, .todo__mini') ? 8 : el.matches('.todo__input, .todo__add button[type="submit"]') ? 11 : undefined);
   // an issue's page: the card at the front of its ring
   const ring = document.querySelector('.iss__pieces');
@@ -154,14 +188,15 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   for (const d of drifts) if (!d.foot) io.observe(d.top);
   // words of a page's own that gather snow as a heading's do (the production's lamps' words)
   const addWords = (el) => {
-    const d = { ...makeDrift(10, DEPTH, false, false), el, top: el, eyebrow: null, lede: null, depth: DEPTH, off: -2, shown: false, still: 0, hidden: 0 };
-    drifts.push(d);
+    const d = settleIn({ ...makeDrift(10, DEPTH, false), el, top: el, eyebrow: null, lede: null, depth: DEPTH, off: -2, shown: false, still: 0, hidden: 0 });
     io.observe(el);
     headsAt = 0;
-    return () => { io.unobserve(el); d.canvas?.remove(); drifts.splice(drifts.indexOf(d), 1); };
+    return () => { io.unobserve(el); takeOff(d); };
   };
   // (a ledge added later: observed as it comes)
-  const addLedge = (el, depth) => { const d = ledge(el, depth); io.observe(el); headsAt = 0; return () => { io.unobserve(el); d.canvas?.remove(); drifts.splice(drifts.indexOf(d), 1); }; };
+  const addLedge = (el, depth) => { const d = ledge(el, depth); io.observe(el); headsAt = 0; return () => { io.unobserve(el); takeOff(d); }; };
+  // (and a bank along a line: src/season/ground.js)
+  const addBank = (el, { depth, gifts, zones }) => { const d = ledge(el, depth, null, { exact: true, gifts, zones }); io.observe(el); headsAt = 0; return () => { io.unobserve(el); takeOff(d); }; };
 
   // the words a heading's snow watches: the smallest boxes that hold its words (each word, where a page
   // moves its words one by one; else the line, or the heading itself), not what is there only for
@@ -213,6 +248,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
       if (d.shut[i] < 255) d.shut[i]++;
       if (d.shut[i] >= 2 && d.h[i] > 0) { d.h[i] = 0; d.dirty = true; }
     }
+    capToWords(d);
     return any;
   };
   // a drift's size and its canvas's place in its box (a few times a second; the place only once what it
@@ -230,8 +266,10 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
       // (its own width where its canvas is inside it: a box turned, the publication's cover on Apply to be a
       // writer, is wider on the screen than along its top, and its snow turns with it)
       const bw = host === d.box ? host.offsetWidth : r.width;
-      const inset = Math.min(d.round * 0.7, bw / 4, r.height * 0.35);
-      w = bw + 8 - inset * 2; tx = -4 + inset;
+      // (it follows a rounded corner a little way down, and hangs just past a square one)
+      d.corner = d.exact ? 0 : Math.min(d.round, r.height / 2, bw / 4);
+      const inset = d.exact ? 0 : d.corner > 3 ? d.corner * 0.3 : -2;
+      w = bw - inset * 2; tx = inset;
     }
     else {
       const a = wordsOf(d.el, d.canvas);
@@ -244,21 +282,37 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     if (Math.abs(w - d.w) > CELL * 2 || d.n < 5) resizeDrift(d, w);
     d.tx = tx;
     if (!d.ledge) d.words = [d.eyebrow, d.el, d.lede].filter(Boolean).flatMap(wordsIn);
-    const cw = Math.ceil(d.w) + 4, ch = Math.ceil(d.max) + 10;
-    if (d.cw !== cw || d.ch !== ch) {
-      d.cw = cw; d.ch = ch;
-      d.canvas.width = Math.round(cw * dpr);
-      d.canvas.height = Math.round(ch * dpr);
-      d.canvas.style.width = cw + 'px';
-      d.canvas.style.height = ch + 'px';
+    if (d.corner > 3 && d.cornerN !== d.n) {
+      d.cornerN = d.n;
+      const R = d.corner, from = R * 0.3;
+      for (let i = 0; i < d.n; i++) { const e = from + Math.min(i, d.n - 1 - i) * CELL; d.drop[i] = e < R ? R - Math.sqrt(R * R - (R - e) * (R - e)) : 0; }
       d.dirty = true;
     }
     if (!d.placed || d.still > 250) {
       const b = d.box.getBoundingClientRect();
-      d.canvas.style.left = (r.left - b.left - d.box.clientLeft + d.box.scrollLeft + tx - 2) + 'px';
-      d.canvas.style.top = (r.top - b.top - d.box.clientTop + d.box.scrollTop + d.off - (ch - 6)) + 'px';
+      const left = r.left - b.left - d.box.clientLeft + d.box.scrollLeft + tx, top = r.top - b.top - d.box.clientTop + d.box.scrollTop + d.off;
+      if (!d.placed || Math.abs(left - d.left0) + Math.abs(top - d.top0) > 0.2) { d.left0 = left; d.top0 = top; d.cw = 0; }
       d.placed = true;
     }
+    d.x = r.left + tx;
+    fitCanvas(d);
+  };
+  // the canvas as big as what is on it: the snow, and room over it and at its ends for snowballs only while
+  // there are any (never past the page's sides: a wider page would scroll sideways)
+  const UNDER = 14;
+  const fitCanvas = (d) => {
+    const toys = !d.pit.empty();
+    const up = Math.max(Math.ceil(d.max) + 6, toys ? Math.ceil((d.pit.height() + 16) / 40) * 40 : 0);
+    const side = (room) => (toys ? Math.max(2, Math.min(30, Math.floor(room) - 1)) : 2);
+    const ml = side(d.x), mr = side(document.documentElement.clientWidth - d.x - d.w);
+    const cw = Math.ceil(d.w) + ml + mr, ch = up + UNDER;
+    if (d.cw === cw && d.ch === ch && d.ml === ml) return;
+    d.cw = cw; d.ch = ch; d.ml = ml; d.up = up;
+    const px = Math.round(cw * dpr), py = Math.round(ch * dpr);
+    if (d.canvas.width !== px) d.canvas.width = px;
+    if (d.canvas.height !== py) d.canvas.height = py;
+    Object.assign(d.canvas.style, { width: `${cw}px`, height: `${ch}px`, left: `${d.left0 - ml}px`, top: `${d.top0 - up}px` });
+    d.dirty = true;
   };
   const sizeHeads = () => { for (const d of drifts) if (!d.foot && d.near) sizeDrift(d); };
   // where each lies on the screen now, whether its words show, and whether they have come to rest (a
@@ -284,13 +338,12 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   // in the footer's own box; tall enough for a snowman and a present held up
   const FOOT_UP = 300, FOOT_DOWN = 10;
   // (none on the gallery's page: its film and its footer are busy enough; the falling snow still stops at it.
-  // None where the publication's banner is either, nor a snowman's makings or presents: there the snow lies
+  // None where the publication's banner is either, nor presents: there the snow lies
   // along the banner itself, wherever it is, riding at the foot of the screen or resting on the footer,
   // as a block's ledge does, the owner's call, 11 Dec)
   const footSnow = footerEl && !document.body.classList.contains('page--gallery') && !ticker;
-  const foot = footSnow ? { ...makeDrift(W, lite ? 22 : 30, true, true), depth: lite ? 22 : 30, x: 0, foot: true } : null;
+  const foot = footSnow ? settleIn({ ...makeDrift(W, lite ? 18 : 24, true), depth: lite ? 18 : 24, x: 0, foot: true }) : null;
   if (foot) {
-    drifts.push(foot);
     foot.canvas = document.createElement('canvas');
     foot.canvas.className = 'xmas-drift xmas-drift--foot';
     foot.canvas.setAttribute('aria-hidden', 'true');
@@ -322,27 +375,49 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
   const surface = (d, x) => {
     const i = Math.floor((x - d.x) / CELL);
     if (i < 0 || i >= d.n) return null;
-    return d.y - d.h[i];
+    return d.y + d.drop[i] - d.h[i];
   };
   const add = (d, x, amount) => {
     const i = Math.floor((x - d.x) / CELL);
     if (i < 0 || i >= d.n) return;
-    for (let k = -2; k <= 2; k++) {
+    for (let k = -3; k <= 3; k++) {
       const j = i + k;
       if (j < 0 || j >= d.n || (d.open && !d.open[j])) continue;
-      d.h[j] = Math.min(d.cap[j], d.h[j] + amount * (k === 0 ? 0.4 : k * k === 1 ? 0.2 : 0.1));
+      d.h[j] = Math.min(Math.max(d.h[j], d.cap[j]), d.h[j] + amount * [0.3, 0.2, 0.1, 0.05][Math.abs(k)]);
     }
     d.dirty = true;
   };
-  // snow slides down a slope steeper than it can hold; on a tilted phone, the footer's drift leans
-  // with it (left and right only)
+  // it goes on snowing: every bank deepens, a film over a swept stretch in a few seconds, slower the nearer it
+  // is to all it holds (a few times a second: each time is a drawing of it)
+  const TICK = 260;
+  const grow = (d, dt) => {
+    d.tick = (d.tick || 0) + dt;
+    if (d.tick < TICK) return;
+    const s = Math.min(1, d.tick / 1000), rate = (d.depth / 18) * 1.15 * s;
+    d.tick = 0;
+    d.swell ||= waves();
+    let any = false;
+    for (let i = 0; i < d.n; i++) {
+      const room = d.cap[i] - d.h[i];
+      if (room < 0.4 || (d.open && !d.open[i])) continue;
+      d.h[i] += Math.min(room, rate * (0.75 + 0.5 * d.swell(i * CELL)) * (0.12 + 0.88 * (room / d.cap[i]) ** 1.5));
+      any = true;
+    }
+    if (any) d.dirty = true;
+  };
+  // snow slides down a slope steeper than it can hold (its own swells and round ends it does hold); on a
+  // tilted phone, the footer's drift leans with it (left and right only)
   const settle = (d, lean = 0) => {
-    const h = d.h, repose = d.foot ? 2.4 : 1.6;
+    const { h, cap, open } = d, repose = d.foot ? 1.3 : 0.9;
     let moved = false;
     for (let i = 0; i < d.n - 1; i++) {
-      const diff = h[i] - h[i + 1] + lean * 1.4;
-      if (diff > repose) { const m = (diff - repose) * 0.25; h[i] -= m; h[i + 1] += m; moved ||= m > 0.01; }
-      else if (diff < -repose) { const m = (-diff - repose) * 0.25; h[i] += m; h[i + 1] -= m; moved ||= m > 0.01; }
+      if (open && open[i] !== open[i + 1]) continue;
+      const diff = h[i] - h[i + 1] - Math.max(-9, Math.min(9, cap[i] - cap[i + 1])) + lean * 1.4;
+      const over = diff > repose ? diff - repose : diff < -repose ? diff + repose : 0;
+      if (!over) continue;
+      const m = over > 0 ? Math.min(h[i], over * 0.22) : Math.max(-h[i + 1], over * 0.22);
+      h[i] -= m; h[i + 1] += m;
+      moved ||= Math.abs(m) > 0.02;
     }
     if (d.foot && lean) {
       // snow carried to the lower end piles up there (never past the drift's own top)
@@ -387,22 +462,108 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     if (gifts.length > GIFTS) { const old = gifts.shift(); world.remove(old); presents.splice(presents.indexOf(old), 1); }
     kick();
   };
-  // and a snowman to be built there, if anyone finds the makings (src/season/snowman.js)
-  const snowman = foot ? makeSnowman({ W, lite, phone, floor: (x) => world.floor(x) }) : null;
-  // (its toys carried to and from the strips of snow along lines in the page: src/season/yard.js)
-  const footYard = foot ? { man: snowman, get W() { return W; }, up: FOOT_UP, live: () => foot.on, origin: () => [0, foot.y], kick: () => kick() } : null;
-  const offYard = footYard ? addYard(footYard) : () => {};
+  // ---- the pointer: snow swept, a snowball or a present picked up ----
+  // A sweep along a bank, from (x0, y0) to (x1, y1) on the screen: what it goes through is cleared, down to a
+  // film, and rolled up in the ball before it (made of it, if there is none there yet)
+  const sweep = (d, x0, y0, x1, y1) => {
+    const dx = x1 - x0, dir = Math.sign(dx);
+    // (along it: a pointer only crossing it, on its way to what is under it, leaves it as it is)
+    if (Math.abs(dx) < 1 || Math.abs(dx) < Math.abs(y1 - y0) * 0.5) return;
+    if (Math.max(x0, x1) < d.x - 30 || Math.min(x0, x1) > d.x + d.w + 30) return;
+    if (Math.max(y0, y1) < d.y - Math.max(d.max, d.maxR * 2) - 8 || Math.min(y0, y1) > d.y + 14) return;
+    const lx0 = x0 - d.x, lx = x1 - d.x, ly = y1 - d.y, { pit } = d;
+    const now = performance.now();
+    let area = 0;
+    const clear = (i) => {
+      if (i < 0 || i >= d.n || (d.open && !d.open[i])) return;
+      const take = d.h[i] - FILM;
+      if (take > 0) { d.h[i] = FILM; area += take * CELL; }
+    };
+    const a = Math.floor(lx0 / CELL), b = Math.floor(lx / CELL);
+    for (let i = a; dir > 0 ? i <= b : i >= b; i += dir) {
+      if (i < 0 || i >= d.n) continue;
+      const y = y0 + (y1 - y0) * Math.min(1, Math.abs(i - a) / Math.max(1, Math.abs(b - a))), top = d.y + d.drop[i] - d.h[i];
+      if (y > top - 5 && y < d.y + d.drop[i] + 6) clear(i);
+    }
+    // the ball before the hand: one it has come up to (a snowman stands: he is not rolled along)
+    let ball = null;
+    for (const o of pit.balls) {
+      // (only by its foot, unless it is on the roll already: by its upper half it is for picking up)
+      const on = o === d.rolled && now - d.rolledAt < 220;
+      if (!pit.lone(o) || ly < o.y - (on ? o.r + 3 : -o.r * 0.12) || ly > o.y + o.r + (on ? 50 : 5)) continue;
+      if ((o.x - lx0) * dir < -o.r * 0.5 || (o.x - lx) * dir > o.r + (on ? 26 : 3)) continue;
+      if (!ball || (o.x - ball.x) * dir > 0) ball = o;
+    }
+    if (!ball) {
+      // (not while one is on the roll, a frame ahead of the hand)
+      if (area < 24 || now - (d.rolledAt || 0) < 350) { if (area) { d.dirty = true; crumbs(d, x1, dir, 1); } return; }
+      ball = newBall(lx, 0, 3);
+      ball.r = 1;
+      ball.y = Math.min(0, ly);
+      pit.balls.push(ball);
+      if (pit.balls.length > BALLS) { const old = pit.balls.find((o) => o !== ball && pit.lone(o)); if (old) pit.balls.splice(pit.balls.indexOf(old), 1); }
+      ball.fresh = true;
+    }
+    // (a ball as big as they come lets the rest crumble)
+    const r = Math.sqrt(ball.r * ball.r + (area * 0.95) / Math.PI);
+    if (r > d.maxR && area > 20) crumbs(d, x1, dir, Math.min(3, Math.ceil(area / 60)));
+    ball.r = Math.max(3.4, Math.min(d.maxR, r));
+    const to = lx + dir * (ball.r + 2);
+    if ((to - ball.x) * dir > 0) {
+      ball.turn += (to - ball.x) / ball.r;
+      // (it picks up what lies between the hand and its middle)
+      area = 0;
+      for (let i = b; dir > 0 ? i * CELL <= to : i * CELL >= to; i += dir) clear(i);
+      ball.r = Math.min(d.maxR, Math.sqrt(ball.r * ball.r + (area * 0.95) / Math.PI));
+      ball.x = to;
+      // (a present in its way is pushed on before it)
+      for (const q of pit.gifts) if ((q.x - ball.x) * dir > 0 && Math.abs(q.x - ball.x) < ball.r + q.w * 0.5) { q.x = Math.max(12, Math.min(d.w - 12, ball.x + dir * (ball.r + q.w * 0.5))); q.angle = dir * 0.12; }
+    }
+    d.rolled = ball; d.rolledAt = now;
+    ball.sink = 0;
+    ball.fresh ||= ball.y > -ball.r;
+    ball.vx = dir * Math.min(2.4, Math.abs(dx) * 0.12);
+    d.dirty = true;
+    d.stir = true;
+  };
+  const BALLS = lite ? 5 : 9; // (on one bank)
+  const crumbs = (d, x, dir, n) => {
+    if (clumps.length > 60) return;
+    for (; n > 0; n--) clumps.push({ x: x + dir * 6, y: (surface(d, x) ?? d.y) - 4, vx: dir * (0.4 + Math.random() * 1.4), vy: -0.8 - Math.random() * 1.6, r: 1 + Math.random() * 1.3, turn: Math.random() * 6, img: Math.floor(Math.random() * FLAKES) });
+  };
+  const sweepAll = (x0, y0, x1, y1) => { for (const d of drifts) if (d.on) sweep(d, x0, y0, x1, y1); };
+  // the mouse, or a pen, only moving: swept once a frame, along the way it has come since the last
+  const hand = { x: 0, y: 0, here: false, way: [] };
+  const onHand = (e) => {
+    eye.x = e.clientX; eye.y = e.clientY; eye.at = e.timeStamp;
+    if (e.pointerType === 'touch' || document.documentElement.classList.contains('is-xmas-grabbing')) { hand.here = false; hand.way.length = 0; return; }
+    if (!hand.here) { hand.x = e.clientX; hand.y = e.clientY; hand.here = true; }
+    if (hand.way.length > 30) hand.way.length = 0;
+    hand.way.push(e.clientX, e.clientY);
+  };
+  const onLeave = () => { hand.here = false; hand.way.length = 0; over(false); };
+  addEventListener('pointermove', onHand, { passive: true });
+  document.documentElement.addEventListener('pointerleave', onLeave);
+  let isOver = false;
+  const over = (on) => { if (on !== isOver) { isOver = on; document.documentElement.classList.toggle('is-xmas-over', on); } };
+  const toyAt = (x, y) => {
+    let best = null;
+    for (const d of drifts) {
+      if (!d.on || d.pit.empty() || y > d.y + 12 || x < d.x - 30 || x > d.x + d.w + 30) continue;
+      const h = d.pit.hit(x - d.x, y - d.y);
+      if (h) { best = { d, item: h.item }; break; }
+    }
+    return best;
+  };
 
-  // ---- the pointer: a present picked up, or a drift scooped ----
-  let held = null; // { body, corner, vx, vy } or { drift }
+  let held = null; // { body, corner, vx, vy }
   let lastX = 0, lastY = 0;
   pointer.add({
-    // (asked first for the presents, then the drifts)
-    hit(x, y) {
+    hit(x, y, e) {
+      const toy = toyAt(x, y);
+      if (toy) return carryToy(toy.d.yard, toy.item, x - toy.d.x, y - toy.d.y);
       if (foot && foot.on) {
         const ly = y - foot.y;
-        const part = snowman.hit(x, ly);
-        if (part) return carryToy(footYard, part, x, ly);
         const body = world.bodyAt(x, ly, 6);
         if (body) {
           const corner = world.nearest(x, ly, 999, body.corners);
@@ -413,56 +574,18 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
           };
         }
       }
+      // a finger put down on a bank sweeps it (a mouse sweeps without being pressed)
+      if (e?.pointerType !== 'touch') return null;
       for (const d of drifts) {
         if (!d.on) continue;
         const s = surface(d, x);
         if (s === null || y < s - 14 || y > d.y + 6) continue;
-        return {
-          down() { held = { drift: d, vx: 0, vy: 0 }; lastX = handX = x; lastY = handY = y; scoop(d, x, y, 0, 0); kick(); },
-          move(nx, ny) {
-            held.vx = nx - lastX; held.vy = ny - lastY;
-            handX = nx; handY = ny;
-            // (more is taken only where the pointer goes through snow)
-            const s = surface(d, nx);
-            if (s !== null && ny > s - 16 && ny < d.y + 8) scoop(d, nx, ny, held.vx, held.vy);
-            lastX = nx; lastY = ny; kick();
-          },
-          up() { letGo(held?.vx || 0, held?.vy || 0); held = null; kick(); },
-        };
+        let px = x, py = y;
+        return { down() {}, move(nx, ny) { sweepAll(px, py, nx, ny); px = nx; py = ny; kick(); }, up() {} };
       }
       return null;
     },
   });
-  // a scoop takes a good handful: it is carried along with the pointer (a heap of lumps round it) and
-  // falls when let go, the pointer's speed in it; what the hand cannot hold falls off as it is taken
-  const carry = []; // { ox, oy, r }: the lumps in the hand, round the pointer
-  let handX = 0, handY = 0;
-  const HAND = lite ? 22 : 38;
-  const scoop = (d, x, y, vx, vy) => {
-    const i0 = Math.floor((x - d.x) / CELL), R = d.foot ? 8 : 5;
-    let taken = 0;
-    for (let k = -R; k <= R; k++) {
-      const j = i0 + k;
-      if (j < 0 || j >= d.n) continue;
-      const take = Math.min(d.h[j], (d.foot ? 6 : 4) * (1 - Math.abs(k) / (R + 1)));
-      d.h[j] -= take;
-      taken += take;
-    }
-    if (taken > 0.2) d.dirty = true;
-    let lumps = Math.min(14, Math.round(taken / 1.4));
-    for (; lumps > 0 && carry.length < HAND; lumps--) {
-      // (heaped on the pointer: wider and higher the more is held)
-      const spread = 5 + carry.length * 0.35;
-      carry.push({ ox: (Math.random() - 0.5) * 2 * spread, oy: -Math.random() * (3 + carry.length * 0.32) - 1, r: 1.8 + Math.random() * 2.4 });
-    }
-    for (; lumps > 0; lumps--) {
-      clumps.push({ x: x + (Math.random() - 0.5) * 12, y: (surface(d, x) ?? d.y) - 2, vx: vx * 0.5 + (Math.random() - 0.5) * 2, vy: Math.min(0, vy * 0.5) - Math.random() * 1.5, r: 1.6 + Math.random() * 2.2 });
-    }
-  };
-  const letGo = (vx, vy) => {
-    for (const c of carry) clumps.push({ x: handX + c.ox, y: handY + c.oy, vx: vx * 0.6 + (Math.random() - 0.5) * 1.6, vy: vy * 0.6 - Math.random() * 0.8, r: c.r });
-    carry.length = 0;
-  };
 
   // ---- the frame ----
   let t = 0, raf = 0, last = 0, lean = 0;
@@ -483,6 +606,16 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     if (look) seenAt = now;
     placeHeads(dt, look);
 
+    // where the mouse has been since the last frame, swept
+    const light = document.documentElement.dataset.theme === 'light';
+    scraps = scrapSets[light ? 1 : 0];
+    if (onLightPage(light)) for (const d of drifts) d.dirty = true;
+    if (hand.way.length) {
+      for (let i = 0; i < hand.way.length; i += 2) { const x = hand.way[i], y = hand.way[i + 1]; sweepAll(hand.x, hand.y, x, y); hand.x = x; hand.y = y; }
+      hand.way.length = 0;
+      over(!!toyAt(hand.x, hand.y));
+    }
+
     // words that have come to rest: snow falls onto them, a little flurry of its own, until they hold
     // what they can
     if (!reduced) {
@@ -490,7 +623,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         if (d.foot || d.ledge || !d.ready || extra > (lite ? 30 : 70)) continue;
         let sum = 0, cap = 0;
         for (let i = 0; i < d.n; i += 3) { sum += d.h[i]; cap += d.cap[i]; }
-        if (sum > cap * 0.8 || Math.random() > (lite ? 0.35 : 0.7)) continue;
+        if (sum > cap * 0.5 || Math.random() > (lite ? 0.35 : 0.7)) continue;
         // (over a word that is there)
         let i = 0, tries = 0;
         do { i = Math.floor(Math.random() * d.n); } while (d.open && !d.open[i] && ++tries < 6);
@@ -500,7 +633,8 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         f.once = true;
         f.local = true;
         f.fade = 0;
-        f.vy = 0.8 + Math.random() * 0.6;
+        f.fall = 0.8 + Math.random() * 0.5;
+        f.vy = f.fall;
         flakes.push(f);
         extra++;
       }
@@ -519,8 +653,9 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     // flakes
     for (let i = flakes.length - 1; i >= 0; i--) {
       const f = flakes[i];
-      f.vy += ((f.big ? 1.6 : 0.45 + f.r * 0.32) - f.vy) * 0.05;
-      f.x += (Math.sin(t * 0.012 * f.sway + f.phase) * 0.35 * f.sway + f.vx) * k;
+      f.vy += (f.fall - f.vy) * 0.05;
+      f.x += (Math.sin(t * 0.012 * f.sway + f.phase) * 0.22 * f.sway + f.drift + f.vx) * k;
+      f.turn += f.spin * k;
       f.vx *= 0.96;
       f.y += f.vy * k;
       // landing on a drift
@@ -530,7 +665,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         for (const d of drifts) {
           if (!d.ready) continue;
           const s = surface(d, f.x);
-          if (s !== null && f.y >= s && f.y < d.y + 4) { add(d, f.x, f.r * (f.local ? 1.7 : d.foot ? 0.18 : 0.3)); landed = true; break; }
+          if (s !== null && f.y >= s && f.y < d.y + 6) { add(d, f.x, f.r * (f.local ? 2.6 : 0.8)); landed = true; break; }
         }
       }
       if (landed || f.y > H + 10) {
@@ -539,14 +674,16 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         continue;
       }
       if (f.x < -10) f.x += W + 20; else if (f.x > W + 10) f.x -= W + 20;
-      const s = f.r * 2.4;
+      const s = f.r * 2.6;
       if (f.local) f.fade = Math.min(1, f.fade + 0.06 * k);
-      g.globalAlpha = f.a * (f.local ? f.fade : 1);
-      g.drawImage(sprite, f.x - s / 2, f.y - s / 2, s, s);
+      // (they come out of the dark at the top, and go thin towards the foot of the screen)
+      const thin = f.once ? 1 : Math.max(0, Math.min(1, (f.y + 8) / 110)) * Math.max(0.2, Math.min(1, (H - f.y) / (H * 0.4)));
+      g.globalAlpha = f.a * (f.local ? f.fade : 1) * thin;
+      stamp(f, s);
     }
-    // scooped snow, falling
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the crumbs of a sweep, falling
     g.globalAlpha = 1;
-    g.fillStyle = '#fbf7f2';
     for (let i = clumps.length - 1; i >= 0; i--) {
       const c = clumps[i];
       c.vy += 0.3 * k;
@@ -558,42 +695,34 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         for (const d of drifts) {
           if (!d.ready) continue;
           const s = surface(d, c.x);
-          if (s !== null && c.y >= s && c.y < d.y + 6) { add(d, c.x, c.r * 0.6); gone = true; break; }
+          if (s !== null && c.y >= s && c.y < d.y + 6) { add(d, c.x, c.r); gone = true; break; }
         }
       }
       if (gone) { clumps.splice(i, 1); continue; }
-      g.beginPath();
-      g.arc(c.x, c.y, c.r, 0, Math.PI * 2);
-      g.fill();
+      c.turn += c.vx * 0.1 * k;
+      stamp(c, c.r * 2.6);
     }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.restore();
-    // the handful being carried (over everything: it is in the hand)
-    if (carry.length) {
-      g.globalAlpha = 1;
-      g.fillStyle = '#fbf7f2';
-      g.shadowColor = 'rgba(0,0,0,.28)';
-      g.shadowBlur = 4;
-      g.shadowOffsetY = 1;
-      g.beginPath();
-      for (const c of carry) { g.moveTo(handX + c.ox + c.r, handY + c.oy); g.arc(handX + c.ox, handY + c.oy, c.r, 0, Math.PI * 2); }
-      g.fill();
-      g.shadowColor = 'transparent';
-      g.shadowBlur = 0;
-      g.shadowOffsetY = 0;
-    }
     // the drifts, each on its own canvas (drawn again only when its snow has changed)
     for (const d of drifts) {
       if (d.foot || !d.on || !d.canvas) continue;
+      if (d.ready) grow(d, dt);
       settle(d);
-      if (!d.dirty || !d.cw) continue;
+      if (!d.pit.empty()) { d.pit.step(k, 0, d.x, d.y); d.toys = true; }
+      if ((!d.dirty && !d.pit.moving()) || !d.placed) continue;
+      if (d.toys || !d.cw) { fitCanvas(d); d.toys = !d.pit.empty(); }
       d.dirty = false;
       const dg = d.g;
       dg.setTransform(dpr, 0, 0, dpr, 0, 0);
       dg.clearRect(0, 0, d.cw, d.ch);
-      drawDrift(dg, d, 2, d.ch - 6);
+      d.pit.draw(dg, d.ml, d.up);
+      drawDrift(dg, d, d.ml, d.up);
+      d.pit.drawGifts(dg, d.ml, d.up);
     }
-    // the footer's: its drift, the presents in it, the snowman's makings (cut at its foot: they sit in it)
+    // the footer's: its snowballs, its drift, the presents in it (cut at its foot: they sit in it)
     if (foot && foot.on && foot.cw) {
+      grow(foot, dt);
       settle(foot, lean);
       world.gravity.x = lean * 0.22;
       world.walls.right = W - 4;
@@ -602,7 +731,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         for (const p of b.corners) { if (p.y - p.py > FALL) p.py = p.y - FALL; if (p.onFloor) b.falling = false; }
       }
       world.step(k);
-      snowman.step(k, lean * 0.22);
+      foot.pit.step(k, lean * 0.22, 0, foot.y);
       const fg = foot.g, base = FOOT_UP;
       fg.setTransform(dpr, 0, 0, dpr, 0, 0);
       fg.clearRect(0, 0, foot.cw, foot.ch);
@@ -610,9 +739,10 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
       fg.beginPath();
       fg.rect(0, 0, foot.cw, base + 2);
       fg.clip();
+      foot.pit.draw(fg, 0, base);
       drawDrift(fg, foot, 0, base);
+      foot.pit.drawGifts(fg, 0, base);
       for (const b of presents) drawPresent(fg, b, 0, base);
-      snowman.draw(fg, base);
       fg.restore();
       // (a present still falling, over the drift's canvas: on the falling snow's)
       const over = foot.y - FOOT_UP;
@@ -628,32 +758,37 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     raf = requestAnimationFrame(frame);
   };
   let extra = 0; // (flakes of the little flurries now falling)
+  // (a flake or a crumb, turned as it falls)
+  const stamp = (f, s) => {
+    const c = Math.cos(f.turn) * dpr, n = Math.sin(f.turn) * dpr;
+    g.setTransform(c, n, -n, c, f.x * dpr, f.y * dpr);
+    g.drawImage(scraps[f.img], -s / 2, -s / 2, s, s);
+  };
   const drawDrift = (dg, d, x, y) => {
-    const { h, n } = d;
-    let any = false;
-    for (let i = 0; i < n; i++) if (h[i] > 0.3) { any = true; break; }
-    if (!any) return;
-    // (only where snow lies: each run of it its own mound, its foot tucked just under the edge)
+    const { h, n, drop, sole } = d;
+    // (only where snow lies: each run of it its own bank; its top a smooth line through the heights, its
+    // underside hanging a little over the edge where it is deep, on it where there is only a film)
     dg.beginPath();
+    let any = false;
     for (let i = 0; i < n; i++) {
       if (h[i] <= 0.3) continue;
       const i0 = i;
       while (i < n - 1 && h[i + 1] > 0.3) i++;
-      dg.moveTo(x + Math.max(0, i0 - 1) * CELL, y + 1);
-      for (let j = i0; j <= i; j++) dg.lineTo(x + j * CELL, y - h[j]);
-      dg.lineTo(x + Math.min(n - 1, i + 1) * CELL, y + 1);
+      if (i - i0 < 1) continue;
+      any = true;
+      const X = (j) => x + j * CELL + CELL / 2, top = (j) => y + drop[j] - h[j], low = (j) => y + drop[j] + Math.min(1, h[j] / 10) * sole[j];
+      dg.moveTo(X(i0) - CELL / 2, low(i0));
+      dg.lineTo(X(i0) - CELL / 2, top(i0));
+      for (let j = i0; j < i; j += 2) { const q = Math.min(i, j + 2); dg.quadraticCurveTo(X(j), top(j), (X(j) + X(q)) / 2, (top(j) + top(q)) / 2); }
+      dg.lineTo(X(i) + CELL / 2, top(i));
+      dg.lineTo(X(i) + CELL / 2, low(i));
+      for (let j = i; j > i0; j -= 3) dg.lineTo(X(j), low(j));
       dg.closePath();
     }
-    const grad = dg.createLinearGradient(0, y - d.max, 0, y + 2);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.7, '#f3eef0');
-    grad.addColorStop(1, '#d9d0dc');
-    dg.fillStyle = grad;
-    dg.shadowColor = 'rgba(0,0,0,.25)';
-    dg.shadowBlur = d.foot ? 6 : 3;
-    dg.shadowOffsetY = 1;
+    if (!any) return;
+    dg.fillStyle = paper(dg);
     dg.fill();
-    dg.shadowColor = 'transparent';
+    edge(dg);
   };
 
   // snow thrown from one point toward another (a lamp's beam onto its word), for as long as asked
@@ -676,6 +811,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
         // (its speed falls away as a flake's does: thrown so that it comes down about there)
         f.vx = ((x1 - x0) / 25) * (0.8 + Math.random() * 0.4);
         f.vy = Math.max(1, (y1 - y0) / 24) * (0.8 + Math.random() * 0.4);
+        f.fall = 0.7 + Math.random() * 0.6;
         f.once = true;
         f.thrown = true;
         f.spray = key;
@@ -698,7 +834,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     kick();
   };
 
-  const onResize = () => { resize(); if (foot) { resizeDrift(foot, W); foot.cw = 0; snowman?.setWidth(W); } for (const d of drifts) d.cw = 0; measureFooter(); headsAt = 0; };
+  const onResize = () => { resize(); if (foot) { resizeDrift(foot, W); foot.cw = 0; } for (const d of drifts) d.cw = 0; measureFooter(); headsAt = 0; };
   addEventListener('resize', onResize, { passive: true });
   const ro = new ResizeObserver(() => measureFooter());
   ro.observe(document.body);
@@ -710,6 +846,7 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
     gift,
     addLedge,
     addWords,
+    addBank,
     spray,
     stopSpray,
     canvas,
@@ -719,7 +856,10 @@ export function setupSnow({ reduced, lite, phone, pointer, tilt }) {
       ro.disconnect();
       io.disconnect();
       offTilt();
-      offYard();
+      removeEventListener('pointermove', onHand);
+      document.documentElement.removeEventListener('pointerleave', onLeave);
+      over(false);
+      for (const d of drifts) d.offYard();
       canvas.remove();
       for (const d of drifts) d.canvas?.remove();
       for (const el of hosted) el.classList.remove('xmas-drift-host');
